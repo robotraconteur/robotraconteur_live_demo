@@ -28,15 +28,17 @@ rm -rf "$ROOT/build/lite/sandbox"
 cp -r "$ROOT/build/web" "$ROOT/build/lite/sandbox"
 cp "$ROOT/LICENSE" "$ROOT/THIRD_PARTY_NOTICES.md" "$ROOT/build/lite/"
 
-# The site root opens the tutorial. JupyterLite's root page would redirect to the plain lab view; keep the page (the
-# apps read its config block) and replace only its redirect script.
-python3 - "$ROOT/build/lite/index.html" <<'PYEOF'
-import sys
-path = sys.argv[1]
-html = open(path).read()
-old = "await import('./config-utils.js');"
-assert html.count(old) == 1, "JupyterLite root page changed; update the tutorial redirect in build_lite.sh"
-new = "window.location.replace('./lab/index.html?path=reynard_the_robot.ipynb');"
-open(path, "w").write(html.replace(old, new))
+# The site root is the demo page (sandbox/index.html). JupyterLite's apps read the root page's config block, so keep
+# that block and serve the demo page with a <base> pointing into sandbox/.
+python3 - "$ROOT/build/lite/index.html" "$ROOT/build/web/index.html" <<'PYEOF'
+import re, sys
+lite_path, app_path = sys.argv[1:]
+lite = open(lite_path).read()
+m = re.search(r'<script id="jupyter-config-data".*?</script>', lite, re.S)
+assert m, "JupyterLite root page changed; update the root page step in build_lite.sh"
+app = open(app_path).read()
+head = '<head>\n<base href="./sandbox/">\n' + m.group(0) + "\n"
+assert app.count("<head>\n") == 1
+open(lite_path, "w").write(app.replace("<head>\n", head))
 PYEOF
 echo "JupyterLite site built in $ROOT/build/lite"

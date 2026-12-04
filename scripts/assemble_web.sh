@@ -40,5 +40,12 @@ done
 # Sandbox web sources
 cp -r "$ROOT/web/rrsandbox" "$WEB/"
 cp "$ROOT/web/reynard/"* "$WEB/reynard/"
-cp "$ROOT/web/standalone.html" "$WEB/"
+cp "$ROOT/web/standalone.html" "$ROOT/web/index.html" "$WEB/"
+rm -rf "$WEB/app" "$WEB/examples"
+mkdir -p "$WEB/app"
+cp "$ROOT/web/app/"*.js "$ROOT/web/app/"*.css "$WEB/app/"
+cp -r "$ROOT/web/examples" "$WEB/"
+
+# Monaco editor, xterm.js and plotly.js for the demo page (index.html)
+"$ROOT/scripts/build_app_vendor.sh"
 echo "assembled $WEB"

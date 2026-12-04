@@ -93,17 +93,21 @@ jobs:
           podman --version
           scripts/build_all.sh
 
-      - name: Browser test (Chromium, site served from a subpath as on GitHub Pages)
+      - name: Browser tests (Chromium, site served from a subpath as on GitHub Pages)
         env:
           SUBPATH: ${{ github.event.repository.name }}
-        run: scripts/run_tests.sh tests/test_lite.py chromium
+        run: |
+          scripts/run_tests.sh tests/test_app.py chromium
+          scripts/run_tests.sh tests/test_lite.py chromium
 
       - name: Upload test screenshot
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: test-screenshot
-          path: build/test_lite.png
+          name: test-screenshots
+          path: |
+            build/test_app.png
+            build/test_lite.png
           if-no-files-found: ignore
 
       - name: Upload the site

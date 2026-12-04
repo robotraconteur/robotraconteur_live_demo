@@ -1,0 +1,14 @@
+{
+  "name": "rrsandbox-app-vendor",
+  "private": true,
+  "description": "Third-party browser libraries for the Robot Raconteur live demo page, bundled by scripts/build_app_vendor.sh",
+  "dependencies": {
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/xterm": "6.0.0",
+    "monaco-editor": "0.58.0",
+    "plotly.js-dist-min": "4.3.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}

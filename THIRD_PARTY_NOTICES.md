@@ -12,6 +12,10 @@ the following third-party software under its own license.
 | [JupyterLite](https://github.com/jupyterlite/jupyterlite) and [JupyterLab](https://github.com/jupyterlab/jupyterlab) | BSD-3-Clause | https://github.com/jupyterlite/jupyterlite |
 | [jupyterlab-plotly](https://github.com/plotly/plotly.py) renderer, [plotly.js](https://github.com/plotly/plotly.js) | MIT | https://github.com/plotly/plotly.py |
 | [paper.js](http://paperjs.org/) | MIT | https://github.com/paperjs/paper.js |
+| [Monaco Editor](https://github.com/microsoft/monaco-editor) (demo page) | MIT | npm `monaco-editor` |
+| Codicons icon font (bundled with Monaco) | CC-BY-4.0 | https://github.com/microsoft/vscode-codicons |
+| [xterm.js](https://github.com/xtermjs/xterm.js) and its fit addon (demo page terminal) | MIT | npm `@xterm/xterm`, `@xterm/addon-fit` |
+| [plotly.js](https://github.com/plotly/plotly.js) (`plotly.js-dist-min`, demo page) | MIT | https://github.com/plotly/plotly.js |
 | Reynard the Robot artwork, and the Reynard GUI in `web/reynard/`, adapted from its `web_static/app.js` | Apache-2.0 | https://github.com/robotraconteur/reynard-the-robot |
 
 ## In the virtual machine image

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robot Raconteur Live Demo</title>
+<link rel="icon" type="image/png" href="reynard/rricon.png">
+<link rel="stylesheet" href="vendor/app/vendor.css">
+<link rel="stylesheet" href="app/app.css">
+</head>
+<body>
+<header id="toolbar">
+    <div class="brand"><img src="reynard/rricon.png" alt=""> Robot Raconteur Live Demo</div>
+    <label class="file-picker" title="Example programs">
+        <span class="sr-only">Example</span>
+        <select id="file"></select>
+    </label>
+    <button id="run" class="primary" disabled title="Run the whole file (Ctrl+Enter)">&#9654; Run</button>
+    <button id="stop" disabled title="Stop the running program (raises KeyboardInterrupt)">&#9632; Stop</button>
+    <button id="restart" disabled title="Restart the virtual machine (takes a few seconds)">&#8635; Restart</button>
+    <span class="sep"></span>
+    <button id="revert" disabled title="Discard your changes to this example">Revert</button>
+    <button id="download" title="Download this file">Download</button>
+    <span id="status" data-state="starting">Starting...</span>
+    <span class="spacer"></span>
+    <a id="jupyter" href="../lab/index.html?path=reynard_the_robot.ipynb" target="_blank" rel="noopener" hidden>Open in JupyterLab</a>
+</header>
+<div id="notice">
+    Python runs in a Linux virtual machine inside your browser: nothing is installed and no server runs your code.
+    <em>This demo uses software emulation and is not reflective of real world Robot Raconteur performance.</em>
+</div>
+<main>
+    <section id="left">
+        <div id="editor-wrap"><div id="editor"></div></div>
+        <div id="bottom">
+            <nav class="tabs" role="tablist">
+                <button role="tab" data-tab="output" aria-selected="true">Output</button>
+                <button role="tab" data-tab="terminal" aria-selected="false">Terminal</button>
+                <span class="spacer"></span>
+                <button id="clear" class="small" title="Clear the output">Clear</button>
+            </nav>
+            <div id="output" class="tab-panel" data-panel="output" tabindex="0"></div>
+            <div id="terminal" class="tab-panel" data-panel="terminal" hidden></div>
+        </div>
+    </section>
+    <section id="right">
+        <iframe id="reynard" src="reynard/index.html" title="Reynard the Robot"></iframe>
+    </section>
+</main>
+<script type="module" src="app/app.js"></script>
+</body>
+</html>

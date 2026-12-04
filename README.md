@@ -1,7 +1,15 @@
 # Robot Raconteur browser sandbox (v86 + JupyterLite)
 
-This prototype runs ordinary synchronous Robot Raconteur Python and the Reynard the Robot demo in JupyterLite, entirely
-in the browser. No server runs user code, and novices don't need `async`/`await`.
+This prototype runs ordinary synchronous Robot Raconteur Python and the Reynard the Robot demo entirely in the
+browser. No server runs user code, and novices don't need `async`/`await`.
+
+The site has two front ends that share the same virtual machine image:
+
+* **Demo page** (site root, [web/index.html](web/index.html)): a code editor ([Monaco](https://microsoft.github.io/monaco-editor/))
+  with example programs whose explanations are ordinary Python comments, a Run button that runs the whole file, an
+  output area (text, Plotly figures, images, `input()`), a Terminal tab and the Reynard panel. Meant for newcomers.
+* **JupyterLab** (`lab/index.html?path=reynard_the_robot.ipynb`, linked from the demo page): the tutorial notebook in
+  JupyterLite, with a JupyterLab terminal and file browser.
 
 Python, Robot Raconteur and Reynard run in a small 32-bit Alpine Linux virtual machine, emulated by
 [v86](https://github.com/copy/v86) in WebAssembly. Inside the guest, threads work normally, so the regular RR Python
@@ -14,7 +22,7 @@ This is option A of [docs/PLAN.md](docs/PLAN.md), which also lists the alternati
 
 ```
 Browser page (static files only)
- ├─ JupyterLite + rr-v86-kernel extension ─────────┐  BaseKernel → JSON lines over guest TCP :9100
+ ├─ demo page (web/app) or JupyterLite + rr-v86-kernel extension ─┐  JSON lines over guest TCP :9100
  ├─ Reynard GUI panel (iframe, paper.js) ◄─┐       │
  │       BroadcastChannel "rrsandbox-reynard"      │
  └─ v86 emulator (restored from a snapshot)        │
@@ -39,7 +47,15 @@ Browser page (static files only)
 * [web/reynard/](web/reynard/): the Reynard GUI, adapted from the package's `web_static/app.js`.
 * [jupyterlite/rr-v86-kernel](jupyterlite/rr-v86-kernel): the JupyterLite kernel extension. It provides the
   "Python (Robot Raconteur sandbox)" kernel, opens the Reynard panel, and wires up interrupt.
-* [web/standalone.html](web/standalone.html): a minimal page without JupyterLite, for debugging.
+* [web/index.html](web/index.html), [web/app/](web/app/): the demo page. Each Run disconnects the previous run's Robot
+  Raconteur clients and subscriptions and empties the Python namespace (imported modules stay loaded), so every run
+  starts fresh but quickly. The current file is also copied to `/root/work` for the terminal. Edits are saved in the
+  browser's `localStorage`; Revert restores the shipped example. Tracebacks use IPython's Plain mode, because the
+  verbose ones take seconds to build on the emulated CPU.
+* [web/examples/](web/examples/): the example programs and their list (`examples.json`).
+* [web/app/vendor/](web/app/vendor/): pinned npm versions of Monaco, xterm.js and plotly.js, bundled with esbuild by
+  [scripts/build_app_vendor.sh](scripts/build_app_vendor.sh) (called by `assemble_web.sh`).
+* [web/standalone.html](web/standalone.html): a minimal page without an editor, for debugging.
 
 ## Build
 
@@ -49,7 +65,8 @@ BIOS files and image tools) at `../ext_v86`.
 ```sh
 scripts/build_rr_wheel.sh   # RR Python wheel for Alpine i386 (cp314, musl)    -> build/wheels
 scripts/build_openblas.sh   # OpenBLAS for the v86 CPU (SSE3 only)             -> build/openblas
-scripts/assemble_web.sh     # v86 runtime, BIOS, paper.js, Reynard artwork     -> build/web
+scripts/assemble_web.sh     # v86 runtime, BIOS, paper.js, Reynard artwork,
+                            # demo page and its bundled libraries             -> build/web
 scripts/build_image.sh      # guest rootfs (image/Containerfile) -> v86 9p     -> build/web/images
 scripts/build_state.sh      # boot under node, warm up, save snapshot          -> build/web/images/rrsandbox-state.bin.zst
 scripts/assemble_web.sh     # (again, to pick up web changes)
@@ -58,9 +75,10 @@ scripts/build_lite.sh       # kernel extension + JupyterLite site              -
 
 `scripts/build_all.sh` runs all of these steps in order. The wheel and OpenBLAS steps are skipped if their outputs already exist.
 
-Serve `build/lite` (or `build/web/standalone.html`) from any static web server. The site root redirects to the
-tutorial notebook. No special headers (COOP/COEP) are
-needed.
+Serve `build/lite` from any static web server. The site root is the demo page: `build_lite.sh` serves
+`sandbox/index.html` there with a `<base href="./sandbox/">`, and keeps the config block of JupyterLite's root page
+that the JupyterLab app reads. `build/web` on its own works too (demo page without the JupyterLab link). No special
+headers (COOP/COEP) are needed.
 
 ## Deploy
 
@@ -78,6 +96,7 @@ the site's data, so ship major tutorial changes under a new file name.
 The tests run in a podman Playwright container that serves the site on the container's own loopback:
 
 ```sh
+scripts/run_tests.sh tests/test_app.py chromium          # demo page at the root of build/lite
 scripts/run_tests.sh tests/test_standalone.py chromium
 scripts/run_tests.sh tests/test_lite.py chromium
 SUBPATH=demo scripts/run_tests.sh tests/test_lite.py chromium   # site served under /demo/
@@ -85,8 +104,8 @@ SUBPATH=demo scripts/run_tests.sh tests/test_lite.py chromium   # site served un
 
 ## Status and measurements
 
-The automated tests pass in **Chromium, Firefox and WebKit**, both for the standalone page and for JupyterLite
-(tutorial notebook, plotly and matplotlib figures, Reynard panel events, file sync, `input()`, terminal, kernel
+The automated tests pass in **Chromium, Firefox and WebKit**: the demo page (all examples, plotly, `input()`,
+events and Stop, terminal, restart), the standalone page, and JupyterLite (tutorial notebook, plotly and matplotlib figures, Reynard panel events, file sync, `input()`, terminal, kernel
 restart). All numbers below come from a local static server.
 
 | | Chromium | Firefox | WebKit |
@@ -99,6 +118,10 @@ restart). All numbers below come from a local static server.
 | Plotly figure (drawn by plotly.js in the page) | 0.4–0.6 s | 0.5 s | 0.6 s |
 | Same figure with matplotlib (drawn in the guest) | 22 s | 37 s | 34 s |
 | Kernel restart (restores the snapshot) | 2.0 s | 3.1 s | 4.4 s |
+| Demo page: load to ready | 1.4 s | 1.8 s | 3.6 s |
+| Demo page: run the tutorial example (includes 3.5 s of `sleep`) | 6–10 s | 6 s | 8 s |
+| Demo page: Run of a short program that raises an error | 0.9 s | | |
+| Demo page: Restart | 1.5 s | 1.7 s | 3.1 s |
 
 Further numbers, measured in Chromium:
 
