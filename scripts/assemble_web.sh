@@ -46,6 +46,18 @@ mkdir -p "$WEB/app"
 cp "$ROOT/web/app/"*.js "$ROOT/web/app/"*.css "$WEB/app/"
 cp -r "$ROOT/web/examples" "$WEB/"
 
+# UR5e page: panel, three.js (from the tesseract three.js viewer), the cell scene (scripts/build_ur5e_scene.sh)
+rm -rf "$WEB/ur5e"
+mkdir -p "$WEB/ur5e/vendor"
+cp "$ROOT/web/ur5e/"* "$WEB/ur5e/"
+cp "$ROOT/guest/ur5e/cell.json" "$WEB/ur5e/"
+if [ -d "$DL/tesseract_visualization_threejs" ] && [ -f "$ROOT/build/ur5e_scene/ur5e_scene.glb" ]; then
+    cp -r "$DL/tesseract_visualization_threejs/tesseract_visualization_threejs/resources/static/vendor/three" "$WEB/ur5e/vendor/"
+    cp "$ROOT/build/ur5e_scene/ur5e_scene.glb" "$WEB/ur5e/"
+else
+    echo "WARNING: run scripts/build_ur5e_scene.sh for the UR5e page's 3D scene" >&2
+fi
+
 # Monaco editor, xterm.js and plotly.js for the demo page (index.html)
 "$ROOT/scripts/build_app_vendor.sh"
 echo "assembled $WEB"
