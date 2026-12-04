@@ -239,12 +239,13 @@ def main():
         page.wait_for_function("() => { const w = " + JS_TERMINAL + "; "
                                "return !!w && w.content.session.connectionStatus === 'connected'; }",
                                timeout=120000, polling=500)
+        # Wait for text that only the command's output contains, not the echoed command line
         page.evaluate(JS_TERM_RUN, "echo term-$((6*7)); cat sync_in.txt; "
-                      "python3 -c 'import RobotRaconteur; print(\"rr-import-ok\")'; tput cols")
+                      "python3 -c 'import RobotRaconteur; print(\"rr-import-\" + \"ok\")'")
         term_wait(page, "term-42")
+        term_wait(page, "hello from the browser")
         term_wait(page, "rr-import-ok")
         print(f"terminal in {time.time() - t:.1f} s")
-        assert "hello from the browser" in page.evaluate("() => window.__termOut"), page.evaluate("() => window.__termOut")
         print("terminal ok")
 
         # Kernel restart restores the sandbox snapshot: variables are gone and Reynard works again

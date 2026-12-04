@@ -49,17 +49,41 @@ jobs:
           ref: ${{ env.V86_COMMIT }}
           path: ext/v86
 
+      # Restore and save the slow native builds separately, so they are kept even if a later step fails
       - name: Restore the Robot Raconteur wheel
-        uses: actions/cache@v4
+        id: wheel-cache
+        uses: actions/cache/restore@v4
         with:
           path: build/wheels
           key: rr-wheel-${{ env.RR_COMMIT }}-${{ hashFiles('image/build_rr_alpine_i386.sh', 'scripts/build_rr_wheel.sh') }}
 
       - name: Restore OpenBLAS
-        uses: actions/cache@v4
+        id: openblas-cache
+        uses: actions/cache/restore@v4
         with:
           path: build/openblas
           key: openblas-${{ hashFiles('image/build_openblas_i386.sh', 'scripts/build_openblas.sh') }}
+
+      - name: Build the Robot Raconteur wheel and OpenBLAS
+        env:
+          RR_SRC: ${{ github.workspace }}/ext/robotraconteur
+        run: |
+          [ -n "$(ls build/wheels/*.whl 2>/dev/null)" ] || scripts/build_rr_wheel.sh
+          [ -f build/openblas/libopenblas-v86.so ] || scripts/build_openblas.sh
+
+      - name: Save the Robot Raconteur wheel
+        if: steps.wheel-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: build/wheels
+          key: ${{ steps.wheel-cache.outputs.cache-primary-key }}
+
+      - name: Save OpenBLAS
+        if: steps.openblas-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: build/openblas
+          key: ${{ steps.openblas-cache.outputs.cache-primary-key }}
 
       - name: Build
         env:
