@@ -43,7 +43,7 @@ def main():
         page = browser.new_page(viewport={"width": 1400, "height": 900})
         page.on("console", lambda m: print(f"[console] {m.text}") if "rrsandbox" in m.text or m.type == "error" else None)
         t0 = time.time()
-        page.goto(f"http://127.0.0.1:{PORT}/standalone.html")
+        page.goto(f"http://127.0.0.1:{PORT}/standalone.html" + os.environ.get("PAGE_QUERY", ""))
         page.wait_for_function("() => document.getElementById('status').dataset.state === 'ready'",
                                timeout=BOOT_TIMEOUT_MS)
         print(f"sandbox ready in {time.time() - t0:.1f} s")

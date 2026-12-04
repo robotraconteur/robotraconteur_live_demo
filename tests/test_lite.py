@@ -90,6 +90,24 @@ def main():
         expect(page.locator(".jp-Notebook")).to_contain_text("Reynard received: Hello from the Reynard panel",
                                                              timeout=60000)
         print("event ok")
+
+        # Kernel restart restores the sandbox snapshot: variables are gone and Reynard works again
+        t = time.time()
+        page.evaluate("async () => { const w = " + JS_NOTEBOOK + "; await w.sessionContext.session.kernel.restart(); }")
+        page.wait_for_function(JS_KERNEL_IDLE, timeout=BOOT_TIMEOUT_MS, polling=1000)
+        print(f"restart in {time.time() - t:.1f} s")
+        result = page.evaluate("""async () => {
+            const w = """ + JS_NOTEBOOK + """;
+            const future = w.sessionContext.session.kernel.requestExecute({code:
+                "print('c' in dir())\\nfrom RobotRaconteur.Client import *\\n" +
+                "c2 = RRN.ConnectService('rr+tcp://localhost:29200?service=reynard')\\nprint(c2.robot_position.tolist())"});
+            let out = '';
+            future.onIOPub = (msg) => { if (msg.header.msg_type === 'stream') out += msg.content.text; };
+            await future.done;
+            return out;
+        }""")
+        print(f"after restart: {result}")
+        assert result.startswith("False") and "[0.0, 0.0]" in result, result
         page.screenshot(path="/work/build/test_lite.png")
         browser.close()
     print("ALL TESTS PASSED")

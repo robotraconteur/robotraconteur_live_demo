@@ -62,19 +62,29 @@ scripts/run_tests.sh tests/test_standalone.py chromium
 scripts/run_tests.sh tests/test_lite.py chromium
 ```
 
-## Status and measurements (Chromium, local static server)
+## Status and measurements
+
+The automated tests pass in **Chromium, Firefox and WebKit** for the standalone page, and in Chromium for JupyterLite
+(tutorial notebook, Reynard panel events, kernel restart). All numbers below come from a local static server.
+
+| | Chromium | Firefox | WebKit |
+|---|---|---|---|
+| Snapshot restore to kernel ready (standalone) | 1.3 s | 2.1 s | 3.7 s |
+| `RRN.ConnectService` to Reynard | 1.6–1.9 s | 1.0 s | 1.3 s |
+| Simple property read (`c.robot_position`) | 60–76 ms | 46 ms | 39 ms |
+
+Further numbers, measured in Chromium:
 
 | | |
 |---|---|
-| Snapshot restore to kernel ready | 1.3 s (standalone page), 4.8 s (JupyterLite, including app start) |
-| `RRN.ConnectService` to Reynard | about 1.7 s |
-| Simple property read (`c.robot_position`) | about 64 ms per call |
-| Kernel channel round trip (ping) | 10–25 ms |
-| Trivial cell (`1`) | 250–500 ms (IPython overhead on the emulated CPU) |
-| Tutorial notebook, all cells | 14.5 s |
-| Download | v86 2 MB, snapshot 49 MB, plus guest files fetched lazily (144 MB total in the image, most never loaded) |
-
-Cold boot without the snapshot takes 4–5 minutes, so always publish the snapshot.
+| JupyterLite page load to idle kernel | 4.2 s |
+| Tutorial notebook, all cells, including the matplotlib figure | ~40 s |
+| Kernel restart (restores the snapshot) | 2.0 s |
+| Kernel channel round trip (ping) | 10–40 ms |
+| Trivial cell (`1`) | 0.3–0.7 s (IPython overhead: emulated CPython runs ~50–100× slower than native) |
+| Interrupt a `time.sleep` loop / a busy loop | ~6 s / ~1.6 s (KeyboardInterrupt traceback formatting) |
+| Cold boot without the snapshot | ~6 min |
+| Download | v86 2 MB, snapshot ~50 MB, guest files fetched lazily (110 MB in total, most never loaded) |
 
 ## Known issues and notes
 

@@ -311,18 +311,28 @@ export class RRSandbox {
             config.bzimage_initrd_from_filesystem = true;
             config.cmdline = "rw root=host9p rootfstype=9p rootflags=trans=virtio,cache=none modules=virtio_pci tsc=reliable console=ttyS0";
         }
+        // Serial console text is tracked so a cold boot can wait for the login prompt: probing the network before
+        // the guest's virtio-net driver is initialized crashes v86
+        this._serialTail = "";
+        this._bootDone = haveState;
+        const userSerial = this.onSerial;
+        this._onSerialText = (text) => {
+            if (!this._bootDone) {
+                this._serialTail = (this._serialTail + text).slice(-200);
+                if (this._serialTail.includes("localhost:~# ") || this._serialTail.includes("login:")) this._bootDone = true;
+            }
+            if (userSerial) userSerial(text);
+        };
         if (this.useWorker) {
             await this._startWorker(config);
         } else {
             const { V86 } = await import(/* webpackIgnore: true */ this.url("v86/libv86.mjs"));
             this.emulator = new V86(config);
             this._adapter = this.emulator.network_adapter;
-            if (this.onSerial) {
-                const decoder = new TextDecoder();
-                this.emulator.add_listener("serial0-output-byte", (b) => this.onSerial(decoder.decode(new Uint8Array([b]), { stream: true })));
-            }
+            this.emulator.add_listener("serial0-output-byte", (b) => this._onSerialText(String.fromCharCode(b)));
             await new Promise((resolve) => this.emulator.add_listener("emulator-ready", resolve));
         }
+        while (!this._bootDone) await new Promise((r) => setTimeout(r, 1000));
         this.onStatus("Waiting for Python kernel...");
         await this.waitForPort(KERNEL_PORT, 600000);
         this.onStatus("Ready");
@@ -341,11 +351,11 @@ export class RRSandbox {
                     console.error("rrsandbox worker:", m.message);
                     reject(new Error(m.message));
                 } else if (m.ev === "serial") {
-                    if (this.onSerial) this.onSerial(m.text);
+                    this._onSerialText(m.text);
                 } else adapter._onMessage(m);
             };
             this.worker.onerror = (e) => reject(new Error("v86 worker failed: " + (e.message || e)));
-            this.worker.postMessage({ cmd: "start", libUrl: this.url("v86/libv86.mjs"), config, serial: !!this.onSerial });
+            this.worker.postMessage({ cmd: "start", libUrl: this.url("v86/libv86.mjs"), config, serial: true });
         });
     }
 

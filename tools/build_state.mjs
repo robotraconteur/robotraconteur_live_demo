@@ -65,6 +65,8 @@ async function waitPort(port, timeoutMs) {
     throw new Error(`port ${port} did not open`);
 }
 
+// Probing before the guest's virtio-net driver is initialized crashes v86 (RangeError in write_blob)
+while (!loggedIn) await new Promise((r) => setTimeout(r, 1000));
 await waitPort(9100, 30 * 60 * 1000);
 log("kernel runner port open");
 await waitPort(29210, 30 * 60 * 1000);

@@ -162,7 +162,11 @@ def make_shell():
         def enable_gui(self, gui=None):
             pass
 
-    shell = BridgeShell.instance(colors="Linux")
+    from traitlets.config import Config
+    config = Config()
+    # The SQLite history database would be written on every cell through the slow 9p filesystem
+    config.HistoryManager.hist_file = ":memory:"
+    shell = BridgeShell.instance(config=config, colors="Linux")
     shell.display_pub = BridgeDisplayPublisher(shell=shell)
     shell.displayhook = BridgeDisplayHook(shell=shell)
     shell.display_trap.hook = shell.displayhook

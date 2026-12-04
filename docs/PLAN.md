@@ -1,5 +1,23 @@
 # Robot Raconteur + Reynard in the browser with synchronous Python
 
+## Status (2026-12-04): option A prototype works
+
+Option A (v86 with Alpine i386) works end to end. See [../README.md](../README.md) for the architecture, the
+measurements and the known issues.
+
+- Synchronous Robot Raconteur Python runs against Reynard in the browser: connect, functions, properties, wire peek,
+  events on RR threads, and interrupt. It runs in JupyterLite with a custom kernel extension, a Reynard GUI panel and
+  inline matplotlib.
+- The automated Playwright tests pass in Chromium, Firefox and WebKit (standalone page), and in Chromium (JupyterLite).
+- The snapshot restores in 1–4 s. Simple RR calls take about 40–75 ms, a trivial cell about 0.3–0.5 s, and the full
+  tutorial notebook about 40 s.
+- Problems found and solved:
+  - 9p `cache=loose` with Linux 6.18 cannot exec, so `cache=none` is used.
+  - Alpine's OpenBLAS uses SSSE3, which v86 does not emulate, so OpenBLAS is rebuilt for PRESCOTT.
+  - The first IPython traceback is slow, so the snapshot is taken after a warm-up.
+  - v86's TCP probe needed longer timeouts.
+- Gaps: no `input()`, no ipywidgets, no file sync with the JupyterLite file browser, no `%pip`.
+
 ## Context
 Goal: let novice users run the Reynard the Robot RR tutorial in a browser, using ordinary blocking Python (`c = RRN.ConnectService(url)`, `c.say("hi")`). They install nothing and no per-user server is involved. Today this needs per-user Docker sandboxes on a server, which is bad for security and doesn't scale.
 
