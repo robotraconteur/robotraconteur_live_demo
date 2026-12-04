@@ -132,7 +132,7 @@ export class KernelClient {
         }
         if (p.onMessage) p.onMessage(msg);
         if (msg.type === "execute_reply" || msg.type === "complete_reply" || msg.type === "inspect_reply" ||
-            msg.type === "pong") {
+            msg.type === "pong" || msg.type === "file_reply") {
             this.pending.delete(msg.id);
             p.resolve(msg);
         }
@@ -174,6 +174,26 @@ export class KernelClient {
 
     interrupt() {
         this.conn.send({ type: "interrupt" });
+    }
+
+    /** File sync with the guest work directory (/root/work). data is base64. */
+    async putFile(path, data, mtime) {
+        const r = await this._request({ type: "put_file", path, data, mtime });
+        if (!r.ok) throw new Error(r.error);
+    }
+
+    /** Returns [[relative path, mtime (s), size], ...] */
+    async listFiles() {
+        const r = await this._request({ type: "list_files" });
+        if (!r.ok) throw new Error(r.error);
+        return r.files;
+    }
+
+    /** Returns base64 data */
+    async getFile(path) {
+        const r = await this._request({ type: "get_file", path });
+        if (!r.ok) throw new Error(r.error);
+        return r.data;
     }
 
     close() {

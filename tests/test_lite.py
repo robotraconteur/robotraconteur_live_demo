@@ -91,6 +91,29 @@ def main():
                                                              timeout=60000)
         print("event ok")
 
+        # File sync: a file saved in the file browser is readable from Python, and files Python writes appear in
+        # the file browser
+        result = page.evaluate("""async () => {
+            const contents = window.jupyterapp.serviceManager.contents;
+            await contents.save('sync_in.txt', {type: 'file', format: 'text', content: 'hello from the browser\\n'});
+            const w = """ + JS_NOTEBOOK + """;
+            const future = w.sessionContext.session.kernel.requestExecute({code:
+                "import os\\nprint(open('sync_in.txt').read().strip())\\nos.makedirs('out', exist_ok=True)\\n" +
+                "open('out/result.txt','w').write('written in the sandbox')\\n" +
+                "open('out/data.bin','wb').write(bytes(range(256)))"});
+            let out = '';
+            future.onIOPub = (msg) => { if (msg.header.msg_type === 'stream') out += msg.content.text; };
+            await future.done;
+            const txt = await contents.get('out/result.txt', {content: true});
+            const bin = await contents.get('out/data.bin', {content: true, format: 'base64', type: 'file'});
+            return {out, txt: txt.content, binlen: atob(bin.content).length};
+        }""")
+        print(f"file sync: {result}")
+        assert "hello from the browser" in result["out"], result
+        assert result["txt"] == "written in the sandbox", result
+        assert result["binlen"] == 256, result
+        print("file sync ok")
+
         # Kernel restart restores the sandbox snapshot: variables are gone and Reynard works again
         t = time.time()
         page.evaluate("async () => { const w = " + JS_NOTEBOOK + "; await w.sessionContext.session.kernel.restart(); }")

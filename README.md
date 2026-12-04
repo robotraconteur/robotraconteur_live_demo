@@ -50,6 +50,8 @@ scripts/assemble_web.sh     # (again, to pick up web changes)
 scripts/build_lite.sh       # kernel extension + JupyterLite site              -> build/lite (sandbox assets in build/lite/sandbox)
 ```
 
+`scripts/build_all.sh` runs all of these steps in order. The wheel and OpenBLAS steps are skipped if their outputs already exist.
+
 Serve `build/lite` (or `build/web/standalone.html`) from any static web server. No special headers (COOP/COEP) are
 needed.
 
@@ -65,7 +67,7 @@ scripts/run_tests.sh tests/test_lite.py chromium
 ## Status and measurements
 
 The automated tests pass in **Chromium, Firefox and WebKit** for the standalone page, and in Chromium for JupyterLite
-(tutorial notebook, Reynard panel events, kernel restart). All numbers below come from a local static server.
+(tutorial notebook, Reynard panel events, file sync, kernel restart). All numbers below come from a local static server.
 
 | | Chromium | Firefox | WebKit |
 |---|---|---|---|
@@ -101,7 +103,10 @@ Further numbers, measured in Chromium:
 * Linux 6.18 cannot `exec` from v86's 9p with `cache=loose` (`switch_root: can't execute '/sbin/init': Permission
   denied`), so the root filesystem is mounted with `cache=none`.
 * v86's JS TCP stack only keeps one segment in flight. It works fine for this message size.
-* `input()`, ipywidgets (comms) and `%pip install` are not supported yet. Sharing files between the JupyterLite file
-  browser and the guest is not implemented.
+* `input()`, ipywidgets (comms) and `%pip install` are not supported yet.
+* **Files.** The notebook's folder in the JupyterLite file browser is synced with the guest's working directory
+  (`/root/work`). Before each cell, new or changed browser files are copied into the guest. After each cell, files the
+  guest created or changed are copied back to the file browser. Notebooks are not copied. Limits: 500 files, 20 MB
+  per file. See [src/filesync.ts](jupyterlite/rr-v86-kernel/src/filesync.ts).
 * One virtual machine is shared by all notebooks on the page. A kernel restart restores the snapshot, which also
   resets Reynard.

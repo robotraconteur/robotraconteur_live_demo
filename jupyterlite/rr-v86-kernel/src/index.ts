@@ -76,7 +76,12 @@ const plugin: JupyterFrontEndPlugin<void> = {
       create: async (options: any) => {
         const restart = seenIds.has(options.id);
         seenIds.add(options.id);
-        const kernel = new RRV86Kernel({ ...options, manager, restart });
+        const kernel = new RRV86Kernel({
+          ...options,
+          manager,
+          restart,
+          contents: app.serviceManager.contents
+        });
         kernels.set(options.id, kernel);
         kernel.disposed.connect(() => {
           if (kernels.get(options.id) === kernel) {

@@ -1,5 +1,7 @@
-import type { KernelMessage } from '@jupyterlab/services';
+import type { Contents, KernelMessage } from '@jupyterlab/services';
 import { BaseKernel, IKernel } from '@jupyterlite/services';
+
+import { FileSync } from './filesync';
 
 // bridge.js is copied from web/rrsandbox/bridge.js at build time
 // @ts-ignore
@@ -68,6 +70,7 @@ export namespace RRV86Kernel {
   export interface IOptions extends IKernel.IOptions {
     manager: SandboxManager;
     restart: boolean;
+    contents?: Contents.IManager;
   }
 }
 
@@ -78,6 +81,9 @@ export class RRV86Kernel extends BaseKernel {
   constructor(options: RRV86Kernel.IOptions) {
     super(options);
     this._manager = options.manager;
+    if (options.contents) {
+      this._sync = new FileSync(options.contents, options.location);
+    }
     this._ready = this._init(options.restart);
   }
 
@@ -89,6 +95,27 @@ export class RRV86Kernel extends BaseKernel {
     const sandbox = restart ? await this._manager.restart() : await this._manager.get();
     this._client = await sandbox.kernel();
     this._client.onOrphan = (msg: any) => this._forward(msg);
+    await this._syncPush();
+  }
+
+  private async _syncPush(): Promise<void> {
+    if (this._sync) {
+      try {
+        await this._sync.push(this._client);
+      } catch (e) {
+        console.warn('rr-v86-kernel: file sync failed', e);
+      }
+    }
+  }
+
+  private async _syncPull(): Promise<void> {
+    if (this._sync && this._client && !this._client.closed) {
+      try {
+        await this._sync.pull(this._client);
+      } catch (e) {
+        console.warn('rr-v86-kernel: file sync failed', e);
+      }
+    }
   }
 
   /** Interrupt the running cell (sends SIGINT to the guest kernel runner) */
@@ -196,6 +223,7 @@ export class RRV86Kernel extends BaseKernel {
     content: KernelMessage.IExecuteRequestMsg['content']
   ): Promise<KernelMessage.IExecuteReplyMsg['content']> {
     const client = await this._ensureClient();
+    await this._syncPush();
     let error: any = null;
     let reply: any;
     try {
@@ -219,6 +247,7 @@ export class RRV86Kernel extends BaseKernel {
       this._forward({ type: 'error', ...error });
       reply = { status: 'error' };
     }
+    await this._syncPull();
     if (reply.status === 'ok') {
       return {
         status: 'ok',
@@ -291,6 +320,7 @@ export class RRV86Kernel extends BaseKernel {
   }
 
   private _manager: SandboxManager;
+  private _sync: FileSync | null = null;
   private _client: any = null;
   private _ready: Promise<void>;
 }

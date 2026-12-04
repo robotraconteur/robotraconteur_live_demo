@@ -9,6 +9,9 @@ Browser -> guest:
     {"type": "inspect", "id": str, "code": str, "cursor_pos": int, "detail_level": int}
     {"type": "interrupt"}
     {"type": "ping", "id": str}
+    {"type": "put_file", "id": str, "path": str, "data": base64 str}       (relative to the work directory)
+    {"type": "list_files", "id": str}
+    {"type": "get_file", "id": str, "path": str}
 
 Guest -> browser:
     {"type": "hello", "python": str, "ipython": str}
@@ -21,6 +24,7 @@ Guest -> browser:
     {"type": "complete_reply", "id": str, "matches": [...], "cursor_start": int, "cursor_end": int}
     {"type": "inspect_reply", "id": str, "found": bool, "data": {...}}
     {"type": "pong", "id": str}
+    {"type": "file_reply", "id": str, "ok": bool, "error": str, "files": [[path, mtime, size]...], "data": base64}
 
 Code runs on the main thread of this process, so ordinary blocking Python (threads, time.sleep, synchronous
 Robot Raconteur calls) works. Interrupts are delivered as SIGINT to the process.
@@ -37,6 +41,8 @@ import time
 import traceback
 
 PORT = int(os.environ.get("RR_KERNEL_PORT", "9100"))
+WORK_DIR = os.path.realpath(os.environ.get("RR_KERNEL_WORKDIR", "/root/work"))
+MAX_SYNC_FILE_SIZE = 20 * 1024 * 1024
 DEBUG = bool(os.environ.get("RR_KERNEL_DEBUG"))
 MAIN_THREAD_ID = threading.main_thread().ident
 
@@ -179,6 +185,54 @@ def make_shell():
     return shell
 
 
+def _work_path(rel):
+    path = os.path.realpath(os.path.join(WORK_DIR, rel))
+    if path != WORK_DIR and not path.startswith(WORK_DIR + os.sep):
+        raise ValueError("path outside the work directory")
+    return path
+
+
+def handle_file_request(channel, msg):
+    """File sync with the JupyterLite file browser. Runs on the reader thread, so it works during execution."""
+    import base64
+    reply = {"type": "file_reply", "id": msg.get("id"), "ok": True}
+    try:
+        t = msg["type"]
+        if t == "put_file":
+            path = _work_path(msg["path"])
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "wb") as f:
+                f.write(base64.b64decode(msg.get("data", "")))
+            if "mtime" in msg:
+                os.utime(path, (msg["mtime"], msg["mtime"]))
+        elif t == "list_files":
+            files = []
+            for root, dirs, names in os.walk(WORK_DIR):
+                dirs[:] = [d for d in dirs if not d.startswith(".") and d != "__pycache__"]
+                for n in names:
+                    if n.startswith("."):
+                        continue
+                    full = os.path.join(root, n)
+                    try:
+                        st = os.stat(full)
+                    except OSError:
+                        continue
+                    files.append([os.path.relpath(full, WORK_DIR), st.st_mtime, st.st_size])
+                if len(files) > 2000:
+                    break
+            reply["files"] = files
+        elif t == "get_file":
+            path = _work_path(msg["path"])
+            if os.path.getsize(path) > MAX_SYNC_FILE_SIZE:
+                raise ValueError("file too large to sync")
+            with open(path, "rb") as f:
+                reply["data"] = base64.b64encode(f.read()).decode("ascii")
+    except Exception as e:
+        reply["ok"] = False
+        reply["error"] = f"{type(e).__name__}: {e}"
+    channel.send(reply)
+
+
 def reader_thread(channel, requests):
     buf = b""
     sock = channel.sock
@@ -203,6 +257,8 @@ def reader_thread(channel, requests):
                     signal.pthread_kill(MAIN_THREAD_ID, signal.SIGINT)
                 elif t == "ping":
                     channel.send({"type": "pong", "id": msg.get("id")})
+                elif t in ("put_file", "list_files", "get_file"):
+                    handle_file_request(channel, msg)
                 else:
                     requests.put((channel, msg))
     except OSError:
