@@ -1,0 +1,36 @@
+#!/bin/sh
+# Build the v86 guest root filesystem with podman and convert it to the v86 9p format.
+# Output: build/web/images/rrsandbox-fs.json and build/web/images/rrsandbox-rootfs-flat/
+# Requires: build/wheels/*.whl (scripts/build_rr_wheel.sh) and the v86 source in ../ext_v86 (for its tools).
+set -e
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+V86_SRC=${V86_SRC:-$ROOT/../ext_v86}
+CTX=$ROOT/build/image_ctx
+OUT=$ROOT/build/web/images
+IMAGE_NAME=localhost/rrsandbox-v86-guest
+CONTAINER_NAME=rrsandbox-v86-guest-export
+
+rm -rf "$CTX"
+mkdir -p "$CTX" "$OUT"
+cp -r "$ROOT/build/wheels" "$CTX/wheels"
+cp -r "$ROOT/guest" "$CTX/guest"
+
+podman build --platform linux/386 --jobs 1 -t "$IMAGE_NAME" -f "$ROOT/image/Containerfile" "$CTX"
+
+podman rm -f "$CONTAINER_NAME" >/dev/null 2>&1 || true
+podman create --platform linux/386 --name "$CONTAINER_NAME" "$IMAGE_NAME" >/dev/null
+rm -f "$ROOT/build/rootfs.tar"
+podman export "$CONTAINER_NAME" -o "$ROOT/build/rootfs.tar"
+podman rm "$CONTAINER_NAME" >/dev/null
+
+# Convert to the v86 9p filesystem: a JSON index plus files named by sha256 (zstd compressed)
+rm -rf "$OUT/rrsandbox-rootfs-flat"
+podman run --rm -v "$ROOT/build":/build -v "$V86_SRC/tools":/v86tools:ro docker.io/library/python:3.14-slim sh -c '
+    set -e
+    tar -f /build/rootfs.tar --delete ".dockerenv" 2>/dev/null || true
+    tar -f /build/rootfs.tar --delete "run/.containerenv" 2>/dev/null || true
+    python3 /v86tools/fs2json.py --zstd --out /build/web/images/rrsandbox-fs.json /build/rootfs.tar
+    mkdir -p /build/web/images/rrsandbox-rootfs-flat
+    python3 /v86tools/copy-to-sha256.py --zstd /build/rootfs.tar /build/web/images/rrsandbox-rootfs-flat
+'
+du -sh "$OUT/rrsandbox-rootfs-flat" "$OUT/rrsandbox-fs.json"

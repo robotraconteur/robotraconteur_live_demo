@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Robot Raconteur browser sandbox</title>
+<style>
+    body { font-family: system-ui, sans-serif; margin: 0; display: flex; height: 100vh; }
+    #left { flex: 1; display: flex; flex-direction: column; padding: 8px; min-width: 0; }
+    #right { flex: 1; border-left: 1px solid #ccc; }
+    #right iframe { width: 100%; height: 100%; border: 0; }
+    #code { width: 100%; height: 220px; font-family: monospace; font-size: 13px; box-sizing: border-box; }
+    #output { flex: 1; overflow: auto; background: #f6f6f6; font-family: monospace; white-space: pre-wrap; padding: 6px; font-size: 13px; }
+    .stderr, .error { color: #b00; }
+    #status { font-weight: bold; margin: 4px 0; }
+    #serial { height: 120px; overflow: auto; background: #111; color: #ccc; font-family: monospace; font-size: 11px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<div id="left">
+    <div id="status">Starting...</div>
+    <textarea id="code">from RobotRaconteur.Client import *
+import time
+
+c = RRN.ConnectService('rr+tcp://localhost:29200?service=reynard')
+c.say("Hello from the browser!")
+c.teleport(0.1, -0.2)
+time.sleep(0.5)
+print(c.robot_position)
+state, _ = c.state.PeekInValue()
+print(state.robot_position, state.arm_position)</textarea>
+    <div>
+        <button id="run" disabled>Run (Shift+Enter)</button>
+        <button id="interrupt" disabled>Interrupt</button>
+        <label><input type="checkbox" id="showserial"> serial console</label>
+    </div>
+    <div id="output"></div>
+    <div id="serial" style="display:none"></div>
+</div>
+<div id="right"><iframe src="reynard/index.html" title="Reynard the Robot"></iframe></div>
+<script type="module">
+import { RRSandbox, startReynardBroadcastRelay } from "./rrsandbox/bridge.js";
+
+const statusEl = document.getElementById("status");
+const output = document.getElementById("output");
+const serial = document.getElementById("serial");
+const params = new URLSearchParams(location.search);
+
+function appendOutput(text, cls) {
+    const span = document.createElement("span");
+    if (cls) span.className = cls;
+    span.textContent = text;
+    output.appendChild(span);
+    output.scrollTop = output.scrollHeight;
+}
+
+function stripAnsi(s) {
+    return s.replace(/\x1b\[[0-9;]*m/g, "");
+}
+
+function handleMessage(msg) {
+    switch (msg.type) {
+        case "stream":
+            appendOutput(msg.text, msg.name);
+            break;
+        case "execute_result":
+        case "display_data":
+            if (msg.data["image/png"]) {
+                const img = document.createElement("img");
+                img.src = "data:image/png;base64," + msg.data["image/png"];
+                output.appendChild(img);
+                appendOutput("\n");
+            } else {
+                appendOutput((msg.data["text/plain"] || "") + "\n", "result");
+            }
+            break;
+        case "error":
+            appendOutput(stripAnsi(msg.traceback.join("\n")) + "\n", "error");
+            break;
+    }
+}
+
+const t0 = performance.now();
+const sandbox = new RRSandbox({
+    memoryMB: parseInt(params.get("mem") || "512"),
+    useState: params.get("boot") !== "1",
+    onStatus: (s) => { statusEl.textContent = s; console.log("rrsandbox:", s, ((performance.now() - t0) / 1000).toFixed(1) + "s"); },
+    onSerial: (s) => { serial.textContent += s; if (serial.textContent.length > 20000) serial.textContent = serial.textContent.slice(-10000); serial.scrollTop = serial.scrollHeight; },
+});
+window.sandbox = sandbox;
+document.getElementById("showserial").onchange = (e) => { serial.style.display = e.target.checked ? "block" : "none"; };
+
+let kernel = null;
+async function run() {
+    const code = document.getElementById("code").value;
+    output.textContent = "";
+    document.getElementById("run").disabled = true;
+    statusEl.textContent = "Running...";
+    const t = performance.now();
+    try {
+        const reply = await kernel.execute(code, handleMessage);
+        statusEl.textContent = `Done (${reply.status}, ${((performance.now() - t) / 1000).toFixed(2)} s)`;
+        statusEl.dataset.state = reply.status;
+    } catch (e) {
+        statusEl.textContent = "Error: " + e;
+    }
+    document.getElementById("run").disabled = false;
+}
+document.getElementById("run").onclick = run;
+document.getElementById("interrupt").onclick = () => kernel && kernel.interrupt();
+document.getElementById("code").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && e.shiftKey) { e.preventDefault(); if (!document.getElementById("run").disabled) run(); }
+});
+
+try {
+    await sandbox.start();
+    kernel = await sandbox.kernel();
+    kernel.onOrphan = handleMessage;
+    window.kernel = kernel;
+    statusEl.textContent = `Ready (${((performance.now() - t0) / 1000).toFixed(1)} s)`;
+    statusEl.dataset.state = "ready";
+    document.getElementById("run").disabled = false;
+    document.getElementById("interrupt").disabled = false;
+    startReynardBroadcastRelay(sandbox).catch((e) => console.error("reynard relay", e));
+} catch (e) {
+    statusEl.textContent = "Failed to start: " + e;
+    console.error(e);
+}
+</script>
+</body>
+</html>

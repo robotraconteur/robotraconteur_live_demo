@@ -1,0 +1,96 @@
+#!/usr/bin/env node
+// Boot the sandbox guest in v86 under node, wait until the kernel runner and the Reynard service are up,
+// warm up Python imports and a Robot Raconteur connection, then save the emulator state so the browser can
+// restore a running system instead of booting Linux.
+//
+// Usage: node tools/build_state.mjs <web dir> [memory MB]
+
+import path from "node:path";
+import fs from "node:fs";
+import { KernelClient } from "../web/rrsandbox/bridge.js";
+
+const WEB = path.resolve(process.argv[2] || "build/web");
+const MEMORY_MB = parseInt(process.argv[3] || "512");
+const OUTPUT_FILE = path.join(WEB, "images/rrsandbox-state.bin");
+
+const { V86 } = await import(path.join(WEB, "v86/libv86.mjs"));
+
+const t0 = Date.now();
+const log = (s) => console.log(`[${((Date.now() - t0) / 1000).toFixed(1)}s] ${s}`);
+
+const emulator = new V86({
+    wasm_path: path.join(WEB, "v86/v86.wasm"),
+    bios: { url: path.join(WEB, "bios/seabios.bin") },
+    vga_bios: { url: path.join(WEB, "bios/vgabios.bin") },
+    autostart: true,
+    memory_size: MEMORY_MB * 1024 * 1024,
+    vga_memory_size: 2 * 1024 * 1024,
+    net_device: { type: "virtio", relay_url: "fetch" },
+    bzimage_initrd_from_filesystem: true,
+    cmdline: "rw root=host9p rootfstype=9p rootflags=trans=virtio,cache=loose modules=virtio_pci tsc=reliable console=ttyS0",
+    filesystem: {
+        baseurl: path.join(WEB, "images/rrsandbox-rootfs-flat"),
+        basefs: path.join(WEB, "images/rrsandbox-fs.json"),
+    },
+});
+
+let serial = "";
+emulator.add_listener("serial0-output-byte", (b) => {
+    const c = String.fromCharCode(b);
+    serial += c;
+    if (process.env.SHOW_SERIAL) process.stdout.write(c);
+});
+
+await new Promise((r) => emulator.add_listener("emulator-ready", r));
+log("emulator ready, booting");
+
+async function waitPort(port, timeoutMs) {
+    const t = Date.now();
+    while (Date.now() - t < timeoutMs) {
+        const open = await Promise.race([
+            emulator.network_adapter.tcp_probe(port),
+            new Promise((r) => setTimeout(() => r(false), 3000)),
+        ]);
+        if (open) return;
+        await new Promise((r) => setTimeout(r, 2000));
+    }
+    console.log(serial.slice(-4000));
+    throw new Error(`port ${port} did not open`);
+}
+
+await waitPort(9100, 30 * 60 * 1000);
+log("kernel runner port open");
+await waitPort(29210, 30 * 60 * 1000);
+log("reynard relay port open");
+
+const kernel = await KernelClient.connect(emulator.network_adapter);
+log(`kernel hello: python ${kernel.hello.python.split(" ")[0]}, ipython ${kernel.hello.ipython}`);
+
+async function run(code) {
+    const t = Date.now();
+    let out = "";
+    const reply = await kernel.execute(code, (m) => {
+        if (m.type === "stream") out += m.text;
+        if (m.type === "error") out += m.traceback.join("\n");
+        if (m.type === "execute_result") out += m.data["text/plain"] + "\n";
+    }, true);
+    log(`ran (${((Date.now() - t) / 1000).toFixed(1)}s, ${reply.status}): ${code.split("\n")[0]}\n${out}`);
+    if (reply.status !== "ok") throw new Error("warmup failed");
+}
+
+// Warm up: import everything a tutorial uses and make one connection, so the pages are cached in the guest
+await run("import numpy, RobotRaconteur\nfrom RobotRaconteur.Client import *\nimport matplotlib.pyplot");
+await run("_c = RRN.ConnectService('rr+tcp://localhost:29200?service=reynard')\nprint(_c.robot_position)\n" +
+          "RRN.DisconnectService(_c)\ndel _c");
+kernel.close();
+
+// Give the guest a moment to settle (close sockets) before the snapshot
+await new Promise((r) => setTimeout(r, 5000));
+emulator.serial0_send("sync\n");
+await new Promise((r) => setTimeout(r, 3000));
+
+const s = await emulator.save_state();
+fs.writeFileSync(OUTPUT_FILE, new Uint8Array(s));
+log(`saved ${OUTPUT_FILE} (${(s.byteLength / 1048576).toFixed(1)} MiB)`);
+emulator.destroy();
+process.exit(0);

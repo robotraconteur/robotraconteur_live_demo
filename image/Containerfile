@@ -1,0 +1,44 @@
+# v86 guest root filesystem: Alpine i386 with Python, Robot Raconteur, Reynard the Robot and the kernel runner.
+# Adapted from v86 tools/docker/alpine/Dockerfile. Built with podman by scripts/build_image.sh.
+FROM docker.io/i386/alpine:3.24
+
+ENV KERNEL=virt
+
+RUN apk add --no-cache openrc alpine-base agetty alpine-conf linux-$KERNEL linux-firmware-none \
+    python3 py3-numpy py3-pip py3-aiohttp py3-requests py3-blinker py3-matplotlib py3-matplotlib-inline \
+    ipython libstdc++ libgcc openssl
+
+# Robot Raconteur wheel built by scripts/build_rr_wheel.sh, and pure Python dependencies of reynard-the-robot
+COPY wheels/ /tmp/wheels/
+RUN pip install --break-system-packages --no-cache-dir /tmp/wheels/*.whl && \
+    pip install --break-system-packages --no-cache-dir --no-deps reynard-the-robot drekar-launch-process && \
+    pip install --break-system-packages --no-cache-dir python-socketio importlib-resources && \
+    rm -rf /tmp/wheels && \
+    python3 -c "import RobotRaconteur, reynard_the_robot, IPython; print('imports ok')"
+
+# Serial console with autologin on ttyS0 (debugging); no password
+RUN sed -i 's/getty 38400 tty1/agetty --autologin root tty1 linux/' /etc/inittab && \
+    echo 'ttyS0::respawn:/sbin/agetty --autologin root -s ttyS0 115200 vt100' >> /etc/inittab && \
+    echo "root:" | chpasswd && \
+    setup-hostname localhost
+
+# Static networking for the v86 "fetch" network adapter (router 192.168.86.1, guest 192.168.86.100)
+RUN printf 'virtio_net\nne2k-pci\n' >> /etc/modules && \
+    printf 'auto lo\niface lo inet loopback\n\nauto eth0\niface eth0 inet static\n    address 192.168.86.100\n    netmask 255.255.255.0\n    gateway 192.168.86.1\n' > /etc/network/interfaces && \
+    printf 'nameserver 192.168.86.1\n' > /etc/resolv.conf
+
+COPY guest/ /opt/rrsandbox/
+RUN chmod +x /opt/rrsandbox/init.d/* && cp /opt/rrsandbox/init.d/* /etc/init.d/ && \
+    mkdir -p /root/work
+
+# https://wiki.alpinelinux.org/wiki/Alpine_Linux_in_a_chroot#Preparing_init_services
+RUN for i in devfs dmesg mdev hwdrivers; do rc-update add $i sysinit; done && \
+    for i in hwclock modules sysctl hostname syslog bootmisc networking; do rc-update add $i boot; done && \
+    rc-update add reynard-sandbox default && rc-update add rr-kernel default && \
+    rc-update add killprocs shutdown
+
+# Precompile Python bytecode so the slow emulated CPU does not compile at runtime
+RUN python3 -m compileall -q /usr/lib/python3*/site-packages /opt/rrsandbox >/dev/null 2>&1 || true
+
+# Generate initramfs with 9p modules
+RUN mkinitfs -F "base virtio 9p" $(cat /usr/share/kernel/$KERNEL/kernel.release)

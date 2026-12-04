@@ -1,0 +1,14 @@
+#!/sbin/openrc-run
+description="Browser notebook kernel runner"
+command="/usr/bin/python3"
+command_args="/opt/rrsandbox/rr_kernel_runner.py"
+command_background=true
+pidfile="/run/rr-kernel.pid"
+directory="/root/work"
+output_log="/var/log/rr-kernel.log"
+error_log="/var/log/rr-kernel.log"
+export HOME=/root
+depend() {
+    need networking
+    after reynard-sandbox
+}

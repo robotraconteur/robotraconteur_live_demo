@@ -1,0 +1,12 @@
+#!/sbin/openrc-run
+description="Reynard the Robot simulation and Robot Raconteur service"
+command="/usr/bin/python3"
+command_args="/opt/rrsandbox/reynard_sandbox.py"
+command_background=true
+pidfile="/run/reynard-sandbox.pid"
+directory="/root"
+output_log="/var/log/reynard-sandbox.log"
+error_log="/var/log/reynard-sandbox.log"
+depend() {
+    need networking
+}

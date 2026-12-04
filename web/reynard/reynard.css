@@ -1,0 +1,88 @@
+body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: #f8f9fa;
+    margin: 0;
+    padding: 8px;
+}
+
+h1, h3 {
+    text-align: center;
+    font-weight: 500;
+    margin: 6px;
+}
+
+#sandbox-status {
+    text-align: center;
+    color: #666;
+    font-size: 0.9em;
+    margin-bottom: 4px;
+}
+
+#sandbox-status.ready {
+    color: #2a7a2a;
+}
+
+.reynard-canvas {
+    width: fit-content;
+    height: fit-content;
+    border: 3px solid black;
+    display: block;
+    margin: auto;
+    border-radius: 10px;
+    background: white;
+}
+
+#reynard-canvas {
+    max-width: 100%;
+    display: block;
+}
+
+.talk {
+    max-width: 600px;
+    margin: 8px auto;
+}
+
+.output-box {
+    height: 160px;
+    color: #f8f9fa;
+    background: #343a40;
+    border-radius: 6px;
+}
+
+.output-outer {
+    padding: 8px;
+    display: flex;
+    flex-direction: column-reverse;
+    width: 100%;
+    box-sizing: border-box;
+    overflow: auto;
+    max-height: 100%;
+}
+
+.output-line {
+    white-space: pre-line;
+    font-family: SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    display: block;
+}
+
+.send-row {
+    display: flex;
+    gap: 4px;
+    padding-top: 4px;
+}
+
+.send-row input {
+    flex: 1;
+    padding: 6px;
+    border: 1px solid #ced4da;
+    border-radius: 4px;
+}
+
+.send-row button {
+    padding: 6px 14px;
+    border: none;
+    border-radius: 4px;
+    color: white;
+    background: #007bff;
+    cursor: pointer;
+}

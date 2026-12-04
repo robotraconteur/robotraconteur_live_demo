@@ -1,0 +1,342 @@
+// Robot Raconteur browser sandbox: runs an Alpine Linux guest in the v86 emulator and talks to the
+// processes inside it over the v86 virtual network (JS-side TCP stack of the "fetch" network adapter).
+//
+//   guest port 9100  : rr_kernel_runner.py (newline-delimited JSON, see guest/rr_kernel_runner.py)
+//   guest port 29210 : reynard_sandbox.py GUI relay (newline-delimited JSON events)
+//
+// Everything runs in the user's browser; no server is needed besides static file hosting.
+
+export const KERNEL_PORT = 9100;
+export const REYNARD_RELAY_PORT = 29210;
+
+function defaultBase() {
+    return new URL("../", import.meta.url).href;
+}
+
+/** Newline-delimited JSON over a v86 TCPConnection */
+export class JsonLineConnection {
+    constructor(conn) {
+        this.conn = conn;
+        this.decoder = new TextDecoder();
+        this.encoder = new TextEncoder();
+        this.buffer = "";
+        this.handlers = new Set();
+        this.closeHandlers = new Set();
+        this.closed = false;
+        conn.on("data", (data) => this._onData(data));
+        const onClose = () => {
+            if (this.closed) return;
+            this.closed = true;
+            for (const h of this.closeHandlers) h();
+        };
+        conn.on("close", onClose);
+        conn.on("shutdown", onClose);
+    }
+
+    static open(adapter, port, timeoutMs = 10000) {
+        return new Promise((resolve, reject) => {
+            const conn = adapter.connect(port);
+            const timer = setTimeout(() => reject(new Error(`timeout connecting to guest port ${port}`)), timeoutMs);
+            conn.on("connect", () => {
+                clearTimeout(timer);
+                resolve(new JsonLineConnection(conn));
+            });
+            conn.on("close", () => {
+                clearTimeout(timer);
+                reject(new Error(`connection to guest port ${port} closed`));
+            });
+        });
+    }
+
+    _onData(data) {
+        this.buffer += this.decoder.decode(data, { stream: true });
+        let idx;
+        while ((idx = this.buffer.indexOf("\n")) >= 0) {
+            const line = this.buffer.slice(0, idx);
+            this.buffer = this.buffer.slice(idx + 1);
+            if (!line.trim()) continue;
+            let msg;
+            try {
+                msg = JSON.parse(line);
+            } catch (e) {
+                console.warn("rrsandbox: bad JSON from guest", line);
+                continue;
+            }
+            for (const h of this.handlers) h(msg);
+        }
+    }
+
+    onMessage(h) {
+        this.handlers.add(h);
+        return () => this.handlers.delete(h);
+    }
+
+    onClose(h) {
+        this.closeHandlers.add(h);
+    }
+
+    send(msg) {
+        if (this.closed) throw new Error("connection closed");
+        this.conn.write(this.encoder.encode(JSON.stringify(msg) + "\n"));
+    }
+
+    close() {
+        if (!this.closed) {
+            this.closed = true;
+            this.conn.close();
+        }
+    }
+}
+
+/** Client for guest/rr_kernel_runner.py */
+export class KernelClient {
+    constructor(conn) {
+        this.conn = conn;
+        this.nextId = 1;
+        this.pending = new Map();
+        this.hello = null;
+        this.helloPromise = new Promise((resolve) => { this._resolveHello = resolve; });
+        conn.onMessage((msg) => this._dispatch(msg));
+    }
+
+    static async connect(adapter, port = KERNEL_PORT) {
+        const conn = await JsonLineConnection.open(adapter, port);
+        const client = new KernelClient(conn);
+        await client.helloPromise;
+        return client;
+    }
+
+    _dispatch(msg) {
+        if (msg.type === "hello") {
+            this.hello = msg;
+            this._resolveHello(msg);
+            return;
+        }
+        const p = this.pending.get(msg.id);
+        if (!p) {
+            // Output from a background thread after its cell finished: hand to the orphan handler
+            if (this.onOrphan) this.onOrphan(msg);
+            return;
+        }
+        if (p.onMessage) p.onMessage(msg);
+        if (msg.type === "execute_reply" || msg.type === "complete_reply" || msg.type === "inspect_reply" ||
+            msg.type === "pong") {
+            this.pending.delete(msg.id);
+            p.resolve(msg);
+        }
+    }
+
+    _request(msg, onMessage) {
+        const id = `r${this.nextId++}`;
+        msg.id = id;
+        return new Promise((resolve, reject) => {
+            this.pending.set(id, { resolve, reject, onMessage });
+            try {
+                this.conn.send(msg);
+            } catch (e) {
+                this.pending.delete(id);
+                reject(e);
+            }
+        });
+    }
+
+    /**
+     * Execute code. onMessage receives stream/display_data/execute_result/error/clear_output messages.
+     * Resolves with the execute_reply.
+     */
+    execute(code, onMessage, silent = false) {
+        return this._request({ type: "execute", code, silent }, onMessage);
+    }
+
+    complete(code, cursor_pos) {
+        return this._request({ type: "complete", code, cursor_pos });
+    }
+
+    inspect(code, cursor_pos, detail_level = 0) {
+        return this._request({ type: "inspect", code, cursor_pos, detail_level });
+    }
+
+    ping() {
+        return this._request({ type: "ping" });
+    }
+
+    interrupt() {
+        this.conn.send({ type: "interrupt" });
+    }
+
+    close() {
+        this.conn.close();
+    }
+}
+
+/** The v86 virtual machine running the Robot Raconteur sandbox */
+export class RRSandbox {
+    /**
+     * @param {object} opts
+     *   base: URL of the site root containing v86/, bios/ and images/ (default: parent of this module)
+     *   memoryMB: guest memory (must match the saved state)
+     *   useState: restore the saved snapshot instead of booting (default true)
+     *   onStatus: callback(string) for progress messages
+     *   onSerial: callback(string) for guest serial console output
+     *   screenContainer: optional DOM element for the VGA screen (debugging)
+     */
+    constructor(opts = {}) {
+        this.base = opts.base || defaultBase();
+        this.memoryMB = opts.memoryMB || 512;
+        this.useState = opts.useState !== false;
+        this.onStatus = opts.onStatus || (() => {});
+        this.onSerial = opts.onSerial || null;
+        this.screenContainer = opts.screenContainer || null;
+        this.emulator = null;
+        this._kernel = null;
+    }
+
+    url(path) {
+        return new URL(path, this.base).href;
+    }
+
+    async _stateAvailable() {
+        if (!this.useState) return false;
+        try {
+            const r = await fetch(this.url("images/rrsandbox-state.bin.zst"), { method: "HEAD" });
+            return r.ok;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    async start() {
+        this.onStatus("Loading emulator...");
+        const { V86 } = await import(this.url("v86/libv86.mjs"));
+        const haveState = await this._stateAvailable();
+        const config = {
+            wasm_path: this.url("v86/v86.wasm"),
+            memory_size: this.memoryMB * 1024 * 1024,
+            vga_memory_size: 2 * 1024 * 1024,
+            bios: { url: this.url("bios/seabios.bin") },
+            vga_bios: { url: this.url("bios/vgabios.bin") },
+            filesystem: {
+                baseurl: this.url("images/rrsandbox-rootfs-flat/"),
+                basefs: this.url("images/rrsandbox-fs.json"),
+            },
+            net_device: { type: "virtio", relay_url: "fetch" },
+            preserve_mac_from_state_image: true,
+            autostart: true,
+            disable_keyboard: true,
+            disable_mouse: true,
+            disable_speaker: true,
+        };
+        if (this.screenContainer) {
+            config.screen_container = this.screenContainer;
+        }
+        if (haveState) {
+            this.onStatus("Restoring robot sandbox snapshot...");
+            config.initial_state = { url: this.url("images/rrsandbox-state.bin.zst") };
+        } else {
+            this.onStatus("Booting Linux (no snapshot available, this takes a while)...");
+            config.bzimage_initrd_from_filesystem = true;
+            config.cmdline = "rw root=host9p rootfstype=9p rootflags=trans=virtio,cache=loose modules=virtio_pci tsc=reliable console=ttyS0";
+        }
+        this.emulator = new V86(config);
+        if (this.onSerial) {
+            const decoder = new TextDecoder();
+            this.emulator.add_listener("serial0-output-byte", (b) => this.onSerial(decoder.decode(new Uint8Array([b]), { stream: true })));
+        }
+        await new Promise((resolve) => this.emulator.add_listener("emulator-ready", resolve));
+        this.onStatus("Waiting for Python kernel...");
+        await this.waitForPort(KERNEL_PORT, 600000);
+        this.onStatus("Ready");
+        return this;
+    }
+
+    get adapter() {
+        return this.emulator.network_adapter;
+    }
+
+    async waitForPort(port, timeoutMs = 300000) {
+        const t0 = performance.now();
+        while (performance.now() - t0 < timeoutMs) {
+            let open = false;
+            try {
+                open = await Promise.race([
+                    this.adapter.tcp_probe(port),
+                    new Promise((r) => setTimeout(() => r(false), 3000)),
+                ]);
+            } catch (e) {
+                open = false;
+            }
+            if (open) return true;
+            await new Promise((r) => setTimeout(r, 1000));
+        }
+        throw new Error(`guest port ${port} did not open`);
+    }
+
+    async kernel() {
+        if (!this._kernel || this._kernel.conn.closed) {
+            this._kernel = await KernelClient.connect(this.adapter, KERNEL_PORT);
+        }
+        return this._kernel;
+    }
+
+    /** Connect to the Reynard GUI relay. Returns a JsonLineConnection of {event, data} messages. */
+    async reynard() {
+        await this.waitForPort(REYNARD_RELAY_PORT, 300000);
+        return JsonLineConnection.open(this.adapter, REYNARD_RELAY_PORT);
+    }
+
+    /** Send a shell command to the guest serial console (debugging) */
+    serialSend(text) {
+        this.emulator.serial0_send(text);
+    }
+
+    async saveState() {
+        return this.emulator.save_state();
+    }
+
+    destroy() {
+        if (this.emulator) {
+            this.emulator.destroy();
+            this.emulator = null;
+        }
+    }
+}
+
+/**
+ * Relay Reynard GUI events between the guest and any number of GUI views using a BroadcastChannel,
+ * so the GUI can live in an iframe, a JupyterLab panel or a separate browser tab of the same site.
+ */
+export const REYNARD_CHANNEL = "rrsandbox-reynard";
+
+export async function startReynardBroadcastRelay(sandbox) {
+    const bc = new BroadcastChannel(REYNARD_CHANNEL);
+    let conn = null;
+    let last = {};
+    const connect = async () => {
+        conn = await sandbox.reynard();
+        conn.onMessage((msg) => {
+            // Remember the latest state so newly opened views can be initialized
+            if (msg.event === "update" || msg.event === "color") last[msg.event] = msg;
+            if (msg.event === "teleport") last.update = { event: "update", data: { ...(last.update?.data || {}), ...msg.data } };
+            if (msg.event === "arm") last.update = { event: "update", data: { ...(last.update?.data || {}), ...msg.data } };
+            bc.postMessage(msg);
+        });
+        conn.onClose(() => {
+            setTimeout(connect, 1000);
+        });
+    };
+    bc.onmessage = (ev) => {
+        const msg = ev.data;
+        if (!msg) return;
+        if (msg.event === "hello") {
+            for (const m of Object.values(last)) bc.postMessage(m);
+            bc.postMessage({ event: "sandbox_ready", data: true });
+            return;
+        }
+        if (msg.event === "new_message" && conn && !conn.closed) {
+            conn.send(msg);
+        }
+    };
+    await connect();
+    bc.postMessage({ event: "sandbox_ready", data: true });
+    return bc;
+}

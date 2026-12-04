@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Reynard the Robot</title>
+    <link rel="icon" type="image/png" href="rricon.png">
+    <link rel="stylesheet" href="reynard.css">
+</head>
+<body>
+    <h1>Reynard the Robot</h1>
+    <div id="sandbox-status">Waiting for robot sandbox...</div>
+    <div class="reynard-canvas">
+        <canvas id="reynard-canvas" width="800" height="400"></canvas>
+    </div>
+    <div class="talk">
+        <h3>Talk</h3>
+        <div class="output-box">
+            <div class="output-outer">
+                <div id="reynard-output">
+                    <div class="output-line">Hello I'm Reynard!</div>
+                </div>
+            </div>
+        </div>
+        <div class="send-row">
+            <input type="text" id="reynard-talk-input" placeholder="Say something to Reynard!">
+            <button id="reynard-send-submit">Send</button>
+        </div>
+    </div>
+    <script src="../vendor/paper-full.min.js"></script>
+    <script src="reynard_gui.js"></script>
+</body>
+</html>
