@@ -8,6 +8,12 @@ RUN apk add --no-cache openrc alpine-base agetty alpine-conf linux-$KERNEL linux
     python3 py3-numpy py3-pip py3-aiohttp py3-requests py3-blinker py3-matplotlib py3-matplotlib-inline \
     ipython libstdc++ libgcc openssl
 
+# Replace Alpine's OpenBLAS: its generic routines use SSSE3 (palignr), which v86 does not emulate (SIGILL).
+# libopenblas-v86.so is built for TARGET=PRESCOTT (SSE3) by scripts/build_openblas.sh
+COPY openblas/libopenblas-v86.so /tmp/libopenblas-v86.so
+RUN target=$(readlink -f /usr/lib/libopenblas.so.0) && cp /tmp/libopenblas-v86.so "$target" && rm /tmp/libopenblas-v86.so && \
+    python3 -c "import numpy; print(numpy.linalg.inv(numpy.eye(2) * 2))"
+
 # Robot Raconteur wheel built by scripts/build_rr_wheel.sh, and pure Python dependencies of reynard-the-robot
 COPY wheels/ /tmp/wheels/
 RUN pip install --break-system-packages --no-cache-dir /tmp/wheels/*.whl && \

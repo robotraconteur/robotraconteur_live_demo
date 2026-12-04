@@ -181,21 +181,44 @@ export class RRV86Kernel extends BaseKernel {
     };
   }
 
+  /** Reconnect if the guest kernel process was restarted (for example after a crash) */
+  private async _ensureClient(): Promise<any> {
+    await this.ready;
+    if (this._client.closed) {
+      const sandbox = await this._manager.get();
+      this._client = await sandbox.kernel();
+      this._client.onOrphan = (msg: any) => this._forward(msg);
+    }
+    return this._client;
+  }
+
   async executeRequest(
     content: KernelMessage.IExecuteRequestMsg['content']
   ): Promise<KernelMessage.IExecuteReplyMsg['content']> {
-    await this.ready;
+    const client = await this._ensureClient();
     let error: any = null;
-    const reply = await this._client.execute(
-      content.code,
-      (msg: any) => {
-        if (msg.type === 'error') {
-          error = msg;
-        }
-        this._forward(msg);
-      },
-      !!content.silent
-    );
+    let reply: any;
+    try {
+      reply = await client.execute(
+        content.code,
+        (msg: any) => {
+          if (msg.type === 'error') {
+            error = msg;
+          }
+          this._forward(msg);
+        },
+        !!content.silent
+      );
+    } catch (e) {
+      // The guest Python process died (for example a native crash); it is restarted automatically
+      error = {
+        ename: 'KernelDied',
+        evalue: 'The Python process in the sandbox stopped and is being restarted. Variables were lost.',
+        traceback: ['KernelDied: The Python process in the sandbox stopped and is being restarted.']
+      };
+      this._forward({ type: 'error', ...error });
+      reply = { status: 'error' };
+    }
     if (reply.status === 'ok') {
       return {
         status: 'ok',
@@ -215,8 +238,8 @@ export class RRV86Kernel extends BaseKernel {
   async completeRequest(
     content: KernelMessage.ICompleteRequestMsg['content']
   ): Promise<KernelMessage.ICompleteReplyMsg['content']> {
-    await this.ready;
-    const r = await this._client.complete(content.code, content.cursor_pos);
+    const client = await this._ensureClient();
+    const r = await client.complete(content.code, content.cursor_pos);
     return {
       status: 'ok',
       matches: r.matches,
@@ -229,8 +252,8 @@ export class RRV86Kernel extends BaseKernel {
   async inspectRequest(
     content: KernelMessage.IInspectRequestMsg['content']
   ): Promise<KernelMessage.IInspectReplyMsg['content']> {
-    await this.ready;
-    const r = await this._client.inspect(content.code, content.cursor_pos, content.detail_level);
+    const client = await this._ensureClient();
+    const r = await client.inspect(content.code, content.cursor_pos, content.detail_level);
     return {
       status: 'ok',
       found: r.found,

@@ -22,7 +22,15 @@ with sync_playwright() as p:
         const p = kernel.execute('import time\\nwhile True: time.sleep(0.1)', () => {});
         await new Promise(r => setTimeout(r, 2000));
         const t = performance.now(); kernel.interrupt(); await p;
-        return 'interrupt ms: ' + (performance.now() - t).toFixed(0);
+        const t_done = performance.now();
+        let out = '';
+        await kernel.execute('print(time.monotonic())\\nprint(open("/var/log/rr-kernel.log").read()[-200:])', (m) => { if (m.type === 'stream') out += m.text; });
+        return 'interrupt ms: ' + (t_done - t).toFixed(0) + ' (JS: sent ' + ((performance.now() - t) / 1000).toFixed(2) + ' s before guest time below)\\n' + out;
+    }"""))
+    print(page.evaluate("""async () => {
+        let out = '';
+        await kernel.execute('import time\\nprint(time.monotonic())\\nprint(open("/var/log/rr-kernel.log").read()[-300:])', (m) => { if (m.type === 'stream') out += m.text; });
+        return 'guest log: ' + out;
     }"""))
     print(page.evaluate("""async () => {
         const p = kernel.execute('import time\\nwhile True: pass', () => {});

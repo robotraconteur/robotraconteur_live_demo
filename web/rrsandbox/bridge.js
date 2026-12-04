@@ -97,6 +97,18 @@ export class KernelClient {
         this.hello = null;
         this.helloPromise = new Promise((resolve) => { this._resolveHello = resolve; });
         conn.onMessage((msg) => this._dispatch(msg));
+        conn.onClose(() => {
+            // The guest kernel process exited (crash or restart): fail the outstanding requests
+            for (const p of this.pending.values()) {
+                p.reject(new Error("The Python kernel process in the sandbox stopped"));
+            }
+            this.pending.clear();
+            if (this.onClose) this.onClose();
+        });
+    }
+
+    get closed() {
+        return this.conn.closed;
     }
 
     static async connect(adapter, port = KERNEL_PORT) {
@@ -361,6 +373,8 @@ export class RRSandbox {
 
     async kernel() {
         if (!this._kernel || this._kernel.conn.closed) {
+            // After a crash the guest service manager restarts the runner; wait for it to listen again
+            await this.waitForPort(KERNEL_PORT, 600000);
             this._kernel = await KernelClient.connect(this.adapter, KERNEL_PORT);
         }
         return this._kernel;

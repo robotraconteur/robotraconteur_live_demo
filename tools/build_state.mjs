@@ -73,7 +73,7 @@ log("reynard relay port open");
 const kernel = await KernelClient.connect(emulator.network_adapter);
 log(`kernel hello: python ${kernel.hello.python.split(" ")[0]}, ipython ${kernel.hello.ipython}`);
 
-async function run(code) {
+async function run(code, expectError = false) {
     const t = Date.now();
     let out = "";
     const reply = await kernel.execute(code, (m) => {
@@ -82,13 +82,20 @@ async function run(code) {
         if (m.type === "execute_result") out += m.data["text/plain"] + "\n";
     }, true);
     log(`ran (${((Date.now() - t) / 1000).toFixed(1)}s, ${reply.status}): ${code.split("\n")[0]}\n${out}`);
-    if (reply.status !== "ok") throw new Error("warmup failed");
+    if ((reply.status !== "ok") !== expectError) throw new Error("warmup failed");
 }
 
 // Warm up: import everything a tutorial uses and make one connection, so the pages are cached in the guest
 await run("import numpy, RobotRaconteur\nfrom RobotRaconteur.Client import *\nimport matplotlib.pyplot");
 await run("_c = RRN.ConnectService('rr+tcp://localhost:29200?service=reynard')\nprint(_c.robot_position)\n" +
           "RRN.DisconnectService(_c)\ndel _c");
+// The first traceback of a session imports and initializes IPython's traceback formatting (pygments,
+// stack_data), which takes ~20 s on the emulated CPU. Do it now so errors and interrupts are fast for users.
+await run("1/0", true);
+await run("raise KeyboardInterrupt", true);
+// First matplotlib figure (Agg rendering, PNG encoding, fonts)
+await run("import matplotlib.pyplot as plt\nplt.plot([0, 1], [0, 1])\nplt.title('warmup')\nplt.show()");
+await run("import time\nt = time.perf_counter()\ntry:\n    1/0\nexcept Exception:\n    pass\nprint('ok')");
 kernel.close();
 
 // Give the guest a moment to settle (close sockets) before the snapshot

@@ -13,6 +13,7 @@ CONTAINER_NAME=rrsandbox-v86-guest-export
 rm -rf "$CTX"
 mkdir -p "$CTX" "$OUT"
 cp -r "$ROOT/build/wheels" "$CTX/wheels"
+cp -r "$ROOT/build/openblas" "$CTX/openblas"
 cp -r "$ROOT/guest" "$CTX/guest"
 
 podman build --platform linux/386 --jobs 1 -t "$IMAGE_NAME" -f "$ROOT/image/Containerfile" "$CTX"
@@ -37,7 +38,9 @@ import json, os, re
 d = "/build/web/images/rrsandbox-rootfs-flat"
 used = set()
 def walk(o):
-    if isinstance(o, list):
+    if isinstance(o, dict):
+        for x in o.values(): walk(x)
+    elif isinstance(o, list):
         for x in o: walk(x)
     elif isinstance(o, str) and re.fullmatch("[0-9a-f]{8,64}([.]bin([.]zst)?)?", o):
         used.add(o.split(".")[0])
