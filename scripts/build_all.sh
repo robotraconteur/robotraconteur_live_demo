@@ -8,5 +8,6 @@ cd "$(dirname "$0")"
 ./assemble_web.sh
 ./build_image.sh
 ./build_state.sh
+PROFILE=ur5e ./build_state.sh
 ./assemble_web.sh
 ./build_lite.sh
