@@ -207,7 +207,7 @@ export class RRSandbox {
 
     async start() {
         this.onStatus("Loading emulator...");
-        const { V86 } = await import(this.url("v86/libv86.mjs"));
+        const { V86 } = await import(/* webpackIgnore: true */ this.url("v86/libv86.mjs"));
         const haveState = await this._stateAvailable();
         const config = {
             wasm_path: this.url("v86/v86.wasm"),

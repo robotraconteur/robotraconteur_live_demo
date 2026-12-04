@@ -2,3 +2,9 @@ build/
 *.log
 node_modules/
 __pycache__/
+jupyterlite/rr-v86-kernel/src/bridge.js
+jupyterlite/rr-v86-kernel/lib/
+jupyterlite/rr-v86-kernel/labextension/
+jupyterlite/rr-v86-kernel/.yarn/
+jupyterlite/rr-v86-kernel/yarn.lock
+jupyterlite/.jupyterlite.doit.db
