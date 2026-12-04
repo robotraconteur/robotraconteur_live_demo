@@ -169,6 +169,65 @@ export class KernelClient {
     }
 }
 
+/** A TCP connection to the guest proxied through the v86 worker (same interface as v86 TCPConnection) */
+class WorkerConnection {
+    constructor(adapter, id) {
+        this.adapter = adapter;
+        this.id = id;
+        this.handlers = {};
+    }
+    on(event, h) {
+        (this.handlers[event] = this.handlers[event] || []).push(h);
+    }
+    emit(event, ...args) {
+        for (const h of this.handlers[event] || []) h(...args);
+    }
+    write(data) {
+        this.adapter.worker.postMessage({ cmd: "write", id: this.id, data });
+    }
+    close() {
+        this.adapter.worker.postMessage({ cmd: "close", id: this.id });
+        this.adapter.conns.delete(this.id);
+    }
+}
+
+/** Mimics the v86 fetch network adapter API (connect, tcp_probe) for an emulator running in a worker */
+class WorkerNetworkAdapter {
+    constructor(worker) {
+        this.worker = worker;
+        this.nextId = 1;
+        this.conns = new Map();
+        this.probes = new Map();
+    }
+    _onMessage(m) {
+        if (m.ev === "conn") {
+            const c = this.conns.get(m.id);
+            if (!c) return;
+            if (m.type === "data") c.emit("data", m.data);
+            else c.emit(m.type);
+            if (m.type === "close" || m.type === "shutdown") this.conns.delete(m.id);
+        } else if (m.ev === "probe") {
+            const p = this.probes.get(m.id);
+            this.probes.delete(m.id);
+            if (p) p(m.result);
+        }
+    }
+    connect(port) {
+        const id = this.nextId++;
+        const c = new WorkerConnection(this, id);
+        this.conns.set(id, c);
+        this.worker.postMessage({ cmd: "connect", id, port });
+        return c;
+    }
+    tcp_probe(port) {
+        const id = this.nextId++;
+        return new Promise((resolve) => {
+            this.probes.set(id, resolve);
+            this.worker.postMessage({ cmd: "probe", id, port });
+        });
+    }
+}
+
 /** The v86 virtual machine running the Robot Raconteur sandbox */
 export class RRSandbox {
     /**
@@ -178,7 +237,8 @@ export class RRSandbox {
      *   useState: restore the saved snapshot instead of booting (default true)
      *   onStatus: callback(string) for progress messages
      *   onSerial: callback(string) for guest serial console output
-     *   screenContainer: optional DOM element for the VGA screen (debugging)
+     *   screenContainer: optional DOM element for the VGA screen (debugging, main thread mode only)
+     *   worker: run the emulator in a Web Worker (default true when screenContainer is not set)
      */
     constructor(opts = {}) {
         this.base = opts.base || defaultBase();
@@ -187,7 +247,10 @@ export class RRSandbox {
         this.onStatus = opts.onStatus || (() => {});
         this.onSerial = opts.onSerial || null;
         this.screenContainer = opts.screenContainer || null;
+        this.useWorker = opts.worker !== undefined ? !!opts.worker : !this.screenContainer;
         this.emulator = null;
+        this.worker = null;
+        this._adapter = null;
         this._kernel = null;
     }
 
@@ -207,7 +270,6 @@ export class RRSandbox {
 
     async start() {
         this.onStatus("Loading emulator...");
-        const { V86 } = await import(/* webpackIgnore: true */ this.url("v86/libv86.mjs"));
         const haveState = await this._stateAvailable();
         const config = {
             wasm_path: this.url("v86/v86.wasm"),
@@ -237,20 +299,46 @@ export class RRSandbox {
             config.bzimage_initrd_from_filesystem = true;
             config.cmdline = "rw root=host9p rootfstype=9p rootflags=trans=virtio,cache=none modules=virtio_pci tsc=reliable console=ttyS0";
         }
-        this.emulator = new V86(config);
-        if (this.onSerial) {
-            const decoder = new TextDecoder();
-            this.emulator.add_listener("serial0-output-byte", (b) => this.onSerial(decoder.decode(new Uint8Array([b]), { stream: true })));
+        if (this.useWorker) {
+            await this._startWorker(config);
+        } else {
+            const { V86 } = await import(/* webpackIgnore: true */ this.url("v86/libv86.mjs"));
+            this.emulator = new V86(config);
+            this._adapter = this.emulator.network_adapter;
+            if (this.onSerial) {
+                const decoder = new TextDecoder();
+                this.emulator.add_listener("serial0-output-byte", (b) => this.onSerial(decoder.decode(new Uint8Array([b]), { stream: true })));
+            }
+            await new Promise((resolve) => this.emulator.add_listener("emulator-ready", resolve));
         }
-        await new Promise((resolve) => this.emulator.add_listener("emulator-ready", resolve));
         this.onStatus("Waiting for Python kernel...");
         await this.waitForPort(KERNEL_PORT, 600000);
         this.onStatus("Ready");
         return this;
     }
 
+    async _startWorker(config) {
+        this.worker = new Worker(this.url("rrsandbox/v86_worker.js"), { type: "module" });
+        const adapter = new WorkerNetworkAdapter(this.worker);
+        this._adapter = adapter;
+        await new Promise((resolve, reject) => {
+            this.worker.onmessage = (e) => {
+                const m = e.data;
+                if (m.ev === "ready") resolve();
+                else if (m.ev === "error") {
+                    console.error("rrsandbox worker:", m.message);
+                    reject(new Error(m.message));
+                } else if (m.ev === "serial") {
+                    if (this.onSerial) this.onSerial(m.text);
+                } else adapter._onMessage(m);
+            };
+            this.worker.onerror = (e) => reject(new Error("v86 worker failed: " + (e.message || e)));
+            this.worker.postMessage({ cmd: "start", libUrl: this.url("v86/libv86.mjs"), config, serial: !!this.onSerial });
+        });
+    }
+
     get adapter() {
-        return this.emulator.network_adapter;
+        return this._adapter;
     }
 
     async waitForPort(port, timeoutMs = 300000) {
@@ -286,10 +374,12 @@ export class RRSandbox {
 
     /** Send a shell command to the guest serial console (debugging) */
     serialSend(text) {
-        this.emulator.serial0_send(text);
+        if (this.worker) this.worker.postMessage({ cmd: "serial", text });
+        else this.emulator.serial0_send(text);
     }
 
     async saveState() {
+        if (!this.emulator) throw new Error("saveState is only available in main thread mode");
         return this.emulator.save_state();
     }
 
@@ -298,6 +388,11 @@ export class RRSandbox {
             this.emulator.destroy();
             this.emulator = null;
         }
+        if (this.worker) {
+            this.worker.postMessage({ cmd: "destroy" });
+            this.worker = null;
+        }
+        this._kernel = null;
     }
 }
 

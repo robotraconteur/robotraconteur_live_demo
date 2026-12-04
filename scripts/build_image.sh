@@ -39,10 +39,11 @@ used = set()
 def walk(o):
     if isinstance(o, list):
         for x in o: walk(x)
-    elif isinstance(o, str) and re.fullmatch("[0-9a-f]{8,64}", o):
-        used.add(o)
+    elif isinstance(o, str) and re.fullmatch("[0-9a-f]{8,64}([.]bin([.]zst)?)?", o):
+        used.add(o.split(".")[0])
 walk(json.load(open("/build/web/images/rrsandbox-fs.json")))
 removed = 0
+assert used, "no file references found in the index"
 for f in os.listdir(d):
     if f.split(".")[0] not in used:
         os.remove(os.path.join(d, f)); removed += 1

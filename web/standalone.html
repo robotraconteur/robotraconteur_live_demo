@@ -83,6 +83,7 @@ const t0 = performance.now();
 const sandbox = new RRSandbox({
     memoryMB: parseInt(params.get("mem") || "512"),
     useState: params.get("boot") !== "1",
+    worker: params.get("worker") !== "0",
     onStatus: (s) => { statusEl.textContent = s; console.log("rrsandbox:", s, ((performance.now() - t0) / 1000).toFixed(1) + "s"); },
     onSerial: (s) => { serial.textContent += s; if (serial.textContent.length > 20000) serial.textContent = serial.textContent.slice(-10000); serial.scrollTop = serial.scrollHeight; },
 });

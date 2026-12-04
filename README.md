@@ -1,0 +1,86 @@
+# Robot Raconteur browser sandbox (v86 + JupyterLite)
+
+This prototype runs ordinary synchronous Robot Raconteur Python and the Reynard the Robot demo in JupyterLite, entirely
+in the browser. No server runs user code, and novices don't need `async`/`await`.
+
+Python, Robot Raconteur and Reynard run in a small 32-bit Alpine Linux virtual machine, emulated by
+[v86](https://github.com/copy/v86) in WebAssembly. Inside the guest, threads work normally, so the regular RR Python
+library and the unmodified `reynard-the-robot` package run as-is. The page's JavaScript draws the notebook and the
+Reynard GUI.
+
+This is option A of [docs/PLAN.md](docs/PLAN.md), which also lists the alternatives that were considered.
+
+## Architecture
+
+```
+Browser page (static files only)
+ ├─ JupyterLite + rr-v86-kernel extension ─────────┐  BaseKernel → JSON lines over guest TCP :9100
+ ├─ Reynard GUI panel (iframe, paper.js) ◄─┐       │
+ │       BroadcastChannel "rrsandbox-reynard"      │
+ └─ v86 emulator (restored from a snapshot)        │
+     ├─ virtio-net + v86 "fetch" adapter: JS TCP stack ── emulator.network_adapter.connect(port)
+     └─ Alpine i386 guest (9p root filesystem, files fetched lazily)
+          rr_kernel_runner.py   IPython InteractiveShell, :9100
+          reynard_sandbox.py    Reynard sim + RR service rr+tcp://localhost:29200, GUI relay :29210
+```
+
+* [guest/rr_kernel_runner.py](guest/rr_kernel_runner.py): a minimal Jupyter-like kernel. It handles execute,
+  complete, inspect and interrupt (SIGINT), and sends back rich display data such as inline matplotlib.
+* [guest/reynard_sandbox.py](guest/reynard_sandbox.py): runs the unmodified Reynard simulation and RR service. The GUI
+  socket.io events are relayed as JSON lines.
+* [web/rrsandbox/bridge.js](web/rrsandbox/bridge.js): loads v86 and restores the snapshot. It also provides the kernel
+  and Reynard clients over the v86 virtual TCP stack.
+* [web/reynard/](web/reynard/): the Reynard GUI, adapted from the package's `web_static/app.js`.
+* [jupyterlite/rr-v86-kernel](jupyterlite/rr-v86-kernel): the JupyterLite kernel extension. It provides the
+  "Python (Robot Raconteur sandbox)" kernel, opens the Reynard panel, and wires up interrupt.
+* [web/standalone.html](web/standalone.html): a minimal page without JupyterLite, for debugging.
+
+## Build
+
+Everything builds in podman with `-j2`. The RR source is expected at `../robotraconteur`, and the v86 source (for its
+BIOS files and image tools) at `../ext_v86`.
+
+```sh
+scripts/build_rr_wheel.sh   # RR Python wheel for Alpine i386 (cp314, musl)    -> build/wheels
+scripts/assemble_web.sh     # v86 runtime, BIOS, paper.js, Reynard artwork     -> build/web
+scripts/build_image.sh      # guest rootfs (image/Containerfile) -> v86 9p     -> build/web/images
+scripts/build_state.sh      # boot under node, warm up, save snapshot          -> build/web/images/rrsandbox-state.bin.zst
+scripts/assemble_web.sh     # (again, to pick up web changes)
+scripts/build_lite.sh       # kernel extension + JupyterLite site              -> build/lite (sandbox assets in build/lite/sandbox)
+```
+
+Serve `build/lite` (or `build/web/standalone.html`) from any static web server. No special headers (COOP/COEP) are
+needed.
+
+## Tests
+
+The tests run in a podman Playwright container that serves the site on the container's own loopback:
+
+```sh
+scripts/run_tests.sh tests/test_standalone.py chromium
+scripts/run_tests.sh tests/test_lite.py chromium
+```
+
+## Status and measurements (Chromium, local static server)
+
+| | |
+|---|---|
+| Snapshot restore to kernel ready | 1.3 s (standalone page), 4.8 s (JupyterLite, including app start) |
+| `RRN.ConnectService` to Reynard | about 1.7 s |
+| Simple property read (`c.robot_position`) | about 64 ms per call |
+| Kernel channel round trip (ping) | 10–25 ms |
+| Trivial cell (`1`) | 250–500 ms (IPython overhead on the emulated CPU) |
+| Tutorial notebook, all cells | 14.5 s |
+| Download | v86 2 MB, snapshot 49 MB, plus guest files fetched lazily (144 MB total in the image, most never loaded) |
+
+Cold boot without the snapshot takes 4–5 minutes, so always publish the snapshot.
+
+## Known issues and notes
+
+* Linux 6.18 cannot `exec` from v86's 9p with `cache=loose` (`switch_root: can't execute '/sbin/init': Permission
+  denied`), so the root filesystem is mounted with `cache=none`.
+* v86's JS TCP stack only keeps one segment in flight. It works fine for this message size.
+* `input()`, ipywidgets (comms) and `%pip install` are not supported yet. Sharing files between the JupyterLite file
+  browser and the guest is not implemented.
+* One virtual machine is shared by all notebooks on the page. A kernel restart restores the snapshot, which also
+  resets Reynard.

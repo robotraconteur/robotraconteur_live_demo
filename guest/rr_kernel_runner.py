@@ -33,9 +33,18 @@ import signal
 import socket
 import sys
 import threading
+import time
 import traceback
 
 PORT = int(os.environ.get("RR_KERNEL_PORT", "9100"))
+DEBUG = bool(os.environ.get("RR_KERNEL_DEBUG"))
+MAIN_THREAD_ID = threading.main_thread().ident
+
+
+def debug(msg):
+    if DEBUG:
+        sys.__stderr__.write(f"[{time.monotonic():.3f}] {msg}\n")
+        sys.__stderr__.flush()
 
 
 class Channel:
@@ -185,7 +194,9 @@ def reader_thread(channel, requests):
                     continue
                 t = msg.get("type")
                 if t == "interrupt":
-                    os.kill(os.getpid(), signal.SIGINT)
+                    debug("interrupt received")
+                    # Signal the main thread directly so a blocking call in it (sleep, select) returns EINTR
+                    signal.pthread_kill(MAIN_THREAD_ID, signal.SIGINT)
                 elif t == "ping":
                     channel.send({"type": "pong", "id": msg.get("id")})
                 else:
