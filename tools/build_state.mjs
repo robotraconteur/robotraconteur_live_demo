@@ -101,6 +101,8 @@ await run("raise KeyboardInterrupt", true);
 await run("import numpy as np\nnp.linalg.svd(np.random.rand(20, 20))\nprint(np.linalg.inv(np.eye(2) * 2))");
 // First matplotlib figure (Agg rendering, PNG encoding, fonts)
 await run("import matplotlib.pyplot as plt\nplt.plot([0, 1], [0, 1])\nplt.title('warmup')\nplt.show()");
+// First plotly figure (figure validation; the browser draws it)
+await run("import plotly.graph_objects as go\nfig = go.Figure(go.Scatter(x=[0, 1], y=[0, 1]))\nfig.show()");
 await run("import time\nt = time.perf_counter()\ntry:\n    1/0\nexcept Exception:\n    pass\nprint('ok')");
 kernel.close();
 

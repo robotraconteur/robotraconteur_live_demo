@@ -73,7 +73,8 @@ scripts/run_tests.sh tests/test_lite.py chromium
 ## Status and measurements
 
 The automated tests pass in **Chromium, Firefox and WebKit**, both for the standalone page and for JupyterLite
-(tutorial notebook, Reynard panel events, file sync, `input()`, terminal, kernel restart). All numbers below come from a local static server.
+(tutorial notebook, plotly and matplotlib figures, Reynard panel events, file sync, `input()`, terminal, kernel
+restart). All numbers below come from a local static server.
 
 | | Chromium | Firefox | WebKit |
 |---|---|---|---|
@@ -81,7 +82,9 @@ The automated tests pass in **Chromium, Firefox and WebKit**, both for the stand
 | `RRN.ConnectService` to Reynard | 1.6–1.9 s | 1.0 s | 1.3 s |
 | Simple property read (`c.robot_position`) | 60–76 ms | 46 ms | 39 ms |
 | JupyterLite page load to idle kernel | 4.1 s | 5.6 s | 8.2 s |
-| Tutorial notebook, all cells | 44 s | 45 s | 44 s |
+| Tutorial notebook, all cells (includes one matplotlib figure) | 50 s | 52 s | 53 s |
+| Plotly figure (drawn by plotly.js in the page) | 0.4–0.6 s | 0.5 s | 0.6 s |
+| Same figure with matplotlib (drawn in the guest) | 22 s | 37 s | 34 s |
 | Kernel restart (restores the snapshot) | 2.0 s | 3.1 s | 4.4 s |
 
 Further numbers, measured in Chromium:
@@ -101,6 +104,12 @@ Further numbers, measured in Chromium:
   `scripts/build_openblas.sh` builds OpenBLAS for `TARGET=PRESCOTT` and the image replaces Alpine's copy. Other
   libraries that contain newer instructions (OpenSSL, libwebp, libjpeg-turbo, liblzma, blake2) choose their code
   paths at runtime from CPUID. When adding native packages, check `dmesg` for `trap invalid opcode`.
+* **Plotting.** Prefer [Plotly](https://plotly.com/python/): Python only builds the figure description, which is sent
+  as `application/vnd.plotly.v1+json` (`PLOTLY_RENDERER=plotly_mimetype` in the guest), and the jupyterlab-plotly
+  renderer draws it with plotly.js in the page, about 40–70× faster than matplotlib here. Matplotlib still works but
+  rasterizes on the emulated CPU. Plotly's renderer requires `nbformat`, which the image installs with Alpine's
+  `jsonschema` and `rpds-py` packages. The plotly version in the guest (`image/Containerfile`) and in the site build
+  (`jupyterlite/Containerfile.build`) must match.
 * If the guest Python process crashes, `supervise-daemon` restarts it. The JupyterLite kernel reports `KernelDied`
   and reconnects.
 * The first traceback of a session takes ~20 s on the emulated CPU (IPython imports pygments and stack_data), so the

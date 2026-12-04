@@ -10,6 +10,8 @@ directory="/root/work"
 output_log="/var/log/rr-kernel.log"
 error_log="/var/log/rr-kernel.log"
 export HOME=/root
+# Plotly figures go to the notebook as JSON and plotly.js draws them in the browser
+export PLOTLY_RENDERER=plotly_mimetype
 depend() {
     need networking
     after reynard-sandbox

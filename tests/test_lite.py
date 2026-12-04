@@ -117,6 +117,7 @@ def main():
                     else if (o.output_type === 'error') res.push('Error: ' + o.ename + ': ' + o.evalue);
                     else if (o.data && o.data['text/plain']) res.push(String(o.data['text/plain']));
                     if (o.data && o.data['image/png']) res.push('<image/png>');
+                    if (o.data && o.data['application/vnd.plotly.v1+json']) res.push('<plotly>');
                 }
             }
             return res;
@@ -128,14 +129,51 @@ def main():
         assert "Error" not in text and "Traceback" not in text, text
         assert "0.1" in text and "-0.2" in text, text
         assert "<image/png>" in text, "no matplotlib figure"
+        assert "<plotly>" in text, "no plotly figure"
+
+        # plotly.js (jupyterlab-plotly renderer) draws the figure in the page
+        page.evaluate("""async () => {
+            const w = """ + JS_NOTEBOOK + """;
+            const cells = w.content.widgets;
+            const i = cells.findIndex(c => c.model.type === 'code' && c.model.sharedModel.source.includes('go.Figure'));
+            w.content.activeCellIndex = i;
+            await w.content.scrollToItem(i, 'center');
+        }""")
+        page.wait_for_selector(".jp-Notebook .js-plotly-plot .main-svg", timeout=60000)
+        print("plotly rendered")
+
 
         expect(reynard.locator("#reynard-output")).to_contain_text("Hello from Jupyter in the browser!",
                                                                     timeout=30000)
         reynard.locator("#reynard-talk-input").fill("Hello from the Reynard panel")
         reynard.locator("#reynard-send-submit").click()
-        expect(page.locator(".jp-Notebook")).to_contain_text("Reynard received: Hello from the Reynard panel",
-                                                             timeout=60000)
+        # Check the notebook model: the cell with the callback may be scrolled out of view (not rendered)
+        page.wait_for_function("""() => {
+            const w = """ + JS_NOTEBOOK + """;
+            for (const cell of w.content.model.cells) {
+                if (cell.type !== 'code') continue;
+                for (let i = 0; i < cell.outputs.length; i++) {
+                    const o = cell.outputs.get(i).toJSON();
+                    const t = o.output_type === 'stream' ? [].concat(o.text).join('') : '';
+                    if (t.includes('Reynard received: Hello from the Reynard panel')) return true;
+                }
+            }
+            return false;
+        }""", timeout=60000, polling=500)
         print("event ok")
+
+        # Time a plot with each library (after the event check: output from a callback thread goes to the most
+        # recent execute request, as in Jupyter) (the data comes from the tutorial's xs, ys)
+        for name, code in [("plotly", "fig = go.Figure(go.Scatter(x=xs, y=ys, mode='lines+markers'))\n"
+                                       "fig.update_layout(title='Reynard path')\nfig.show()"),
+                           ("matplotlib", "plt.plot(xs, ys, '.-')\nplt.title('Reynard path')\nplt.show()")]:
+            ms = page.evaluate("""async (code) => {
+                const w = """ + JS_NOTEBOOK + """;
+                const t = performance.now();
+                await w.sessionContext.session.kernel.requestExecute({code, silent: false}).done;
+                return performance.now() - t;
+            }""", code)
+            print(f"{name} figure: {ms / 1000:.2f} s")
 
         # File sync: a file saved in the file browser is readable from Python, and files Python writes appear in
         # the file browser
