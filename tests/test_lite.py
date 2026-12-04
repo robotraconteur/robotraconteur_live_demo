@@ -33,8 +33,16 @@ def serve():
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
 
 
+JS_NOTEBOOK = """(() => {
+    if (!window.jupyterapp) return null;
+    for (const w of window.jupyterapp.shell.widgets('main')) {
+        if (w.sessionContext && w.content && w.content.widgets) return w;
+    }
+    return null;
+})()"""
+
 JS_KERNEL_IDLE = """() => {
-    const w = window.jupyterapp && window.jupyterapp.shell.currentWidget;
+    const w = """ + JS_NOTEBOOK + """;
     const k = w && w.sessionContext && w.sessionContext.session && w.sessionContext.session.kernel;
     return !!k && k.status === 'idle' && k.name === 'python-rr-v86';
 }"""
@@ -63,6 +71,7 @@ def main():
         expect(reynard.locator("#sandbox-status")).to_have_text("Connected to robot sandbox", timeout=120000)
 
         t = time.time()
+        page.evaluate("() => { const w = " + JS_NOTEBOOK + "; window.jupyterapp.shell.activateById(w.id); }")
         page.evaluate("() => window.jupyterapp.commands.execute('notebook:run-all-cells')")
         page.wait_for_function(JS_ALL_EXECUTED, timeout=10 * 60 * 1000, polling=1000)
         print(f"all cells executed in {time.time() - t:.1f} s")

@@ -93,6 +93,8 @@ await run("_c = RRN.ConnectService('rr+tcp://localhost:29200?service=reynard')\n
 // stack_data), which takes ~20 s on the emulated CPU. Do it now so errors and interrupts are fast for users.
 await run("1/0", true);
 await run("raise KeyboardInterrupt", true);
+// numpy.linalg (OpenBLAS) must work on the emulated CPU
+await run("import numpy as np\nnp.linalg.svd(np.random.rand(20, 20))\nprint(np.linalg.inv(np.eye(2) * 2))");
 // First matplotlib figure (Agg rendering, PNG encoding, fonts)
 await run("import matplotlib.pyplot as plt\nplt.plot([0, 1], [0, 1])\nplt.title('warmup')\nplt.show()");
 await run("import time\nt = time.perf_counter()\ntry:\n    1/0\nexcept Exception:\n    pass\nprint('ok')");

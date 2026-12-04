@@ -42,6 +42,7 @@ BIOS files and image tools) at `../ext_v86`.
 
 ```sh
 scripts/build_rr_wheel.sh   # RR Python wheel for Alpine i386 (cp314, musl)    -> build/wheels
+scripts/build_openblas.sh   # OpenBLAS for the v86 CPU (SSE3 only)             -> build/openblas
 scripts/assemble_web.sh     # v86 runtime, BIOS, paper.js, Reynard artwork     -> build/web
 scripts/build_image.sh      # guest rootfs (image/Containerfile) -> v86 9p     -> build/web/images
 scripts/build_state.sh      # boot under node, warm up, save snapshot          -> build/web/images/rrsandbox-state.bin.zst
@@ -76,6 +77,16 @@ scripts/run_tests.sh tests/test_lite.py chromium
 Cold boot without the snapshot takes 4–5 minutes, so always publish the snapshot.
 
 ## Known issues and notes
+
+* **CPU features.** v86 emulates a Pentium 4 class CPU (SSE3, no SSSE3/SSE4/AVX). Alpine's i386 OpenBLAS contains
+  SSSE3 (`palignr`) in generic routines, so any `numpy.linalg` call or matplotlib drawing killed Python with SIGILL.
+  `scripts/build_openblas.sh` builds OpenBLAS for `TARGET=PRESCOTT` and the image replaces Alpine's copy. Other
+  libraries that contain newer instructions (OpenSSL, libwebp, libjpeg-turbo, liblzma, blake2) choose their code
+  paths at runtime from CPUID. When adding native packages, check `dmesg` for `trap invalid opcode`.
+* If the guest Python process crashes, `supervise-daemon` restarts it. The JupyterLite kernel reports `KernelDied`
+  and reconnects.
+* The first traceback of a session takes ~20 s on the emulated CPU (IPython imports pygments and stack_data), so the
+  snapshot is taken after warming up tracebacks, interrupts and a matplotlib figure.
 
 * Linux 6.18 cannot `exec` from v86's 9p with `cache=loose` (`switch_root: can't execute '/sbin/init': Permission
   denied`), so the root filesystem is mounted with `cache=none`.

@@ -21,7 +21,7 @@ podman run --rm -v "$ROOT":/work -w /work \
     mkdir -p "$EXT_DIR"
     cp -r labextension/* "$EXT_DIR/"
     cd /work/jupyterlite
-    rm -rf /work/build/lite
+    rm -rf /work/build/lite .jupyterlite.doit.db
     jupyter lite build --output-dir /work/build/lite
 '
 rm -rf "$ROOT/build/lite/sandbox"
