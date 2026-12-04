@@ -97,7 +97,9 @@ def main():
         page.on("console", lambda m: print(f"[console] {m.text}")
                 if "rr-v86" in m.text or "rrsandbox" in m.text or m.type == "error" else None)
         t0 = time.time()
-        page.goto(f"http://127.0.0.1:{PORT}{BASE}lab/index.html?path=reynard_the_robot.ipynb")
+        # The site root redirects to the tutorial (scripts/build_lite.sh)
+        page.goto(f"http://127.0.0.1:{PORT}{BASE}")
+        page.wait_for_url("**/lab/index.html?path=reynard_the_robot.ipynb", timeout=60000)
         page.wait_for_function(JS_KERNEL_IDLE, timeout=BOOT_TIMEOUT_MS, polling=1000)
         print(f"kernel idle in {time.time() - t0:.1f} s")
 

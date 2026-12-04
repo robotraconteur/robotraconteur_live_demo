@@ -58,7 +58,8 @@ scripts/build_lite.sh       # kernel extension + JupyterLite site              -
 
 `scripts/build_all.sh` runs all of these steps in order. The wheel and OpenBLAS steps are skipped if their outputs already exist.
 
-Serve `build/lite` (or `build/web/standalone.html`) from any static web server. No special headers (COOP/COEP) are
+Serve `build/lite` (or `build/web/standalone.html`) from any static web server. The site root redirects to the
+tutorial notebook. No special headers (COOP/COEP) are
 needed.
 
 ## Deploy

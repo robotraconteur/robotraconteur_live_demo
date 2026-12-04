@@ -27,4 +27,16 @@ podman run --rm -v "$ROOT":/work -w /work \
 rm -rf "$ROOT/build/lite/sandbox"
 cp -r "$ROOT/build/web" "$ROOT/build/lite/sandbox"
 cp "$ROOT/LICENSE" "$ROOT/THIRD_PARTY_NOTICES.md" "$ROOT/build/lite/"
+
+# The site root opens the tutorial. JupyterLite's root page would redirect to the plain lab view; keep the page (the
+# apps read its config block) and replace only its redirect script.
+python3 - "$ROOT/build/lite/index.html" <<'PYEOF'
+import sys
+path = sys.argv[1]
+html = open(path).read()
+old = "await import('./config-utils.js');"
+assert html.count(old) == 1, "JupyterLite root page changed; update the tutorial redirect in build_lite.sh"
+new = "window.location.replace('./lab/index.html?path=reynard_the_robot.ipynb');"
+open(path, "w").write(html.replace(old, new))
+PYEOF
 echo "JupyterLite site built in $ROOT/build/lite"
