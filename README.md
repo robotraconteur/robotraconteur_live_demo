@@ -25,7 +25,8 @@ Browser page (static files only)
 ```
 
 * [guest/rr_kernel_runner.py](guest/rr_kernel_runner.py): a minimal Jupyter-like kernel. It handles execute,
-  complete, inspect and interrupt (SIGINT), and sends back rich display data such as inline matplotlib.
+  complete, inspect, interrupt (SIGINT), `input()` and file sync, and sends back rich display data such as inline
+  matplotlib.
 * [guest/reynard_sandbox.py](guest/reynard_sandbox.py): runs the unmodified Reynard simulation and RR service. The GUI
   socket.io events are relayed as JSON lines.
 * [web/rrsandbox/bridge.js](web/rrsandbox/bridge.js): loads v86 and restores the snapshot. It also provides the kernel
@@ -67,7 +68,7 @@ scripts/run_tests.sh tests/test_lite.py chromium
 ## Status and measurements
 
 The automated tests pass in **Chromium, Firefox and WebKit**, both for the standalone page and for JupyterLite
-(tutorial notebook, Reynard panel events, file sync, kernel restart). All numbers below come from a local static server.
+(tutorial notebook, Reynard panel events, file sync, `input()`, kernel restart). All numbers below come from a local static server.
 
 | | Chromium | Firefox | WebKit |
 |---|---|---|---|
@@ -103,7 +104,8 @@ Further numbers, measured in Chromium:
 * Linux 6.18 cannot `exec` from v86's 9p with `cache=loose` (`switch_root: can't execute '/sbin/init': Permission
   denied`), so the root filesystem is mounted with `cache=none`.
 * v86's JS TCP stack only keeps one segment in flight. It works fine for this message size.
-* `input()`, ipywidgets (comms) and `%pip install` are not supported yet.
+* `input()` and `getpass.getpass()` work through the notebook's stdin prompt. ipywidgets (comms) and `%pip install`
+  are not supported yet.
 * **Files.** The notebook's folder in the JupyterLite file browser is synced with the guest's working directory
   (`/root/work`). Before each cell, new or changed browser files are copied into the guest. After each cell, files the
   guest created or changed are copied back to the file browser. Notebooks are not copied. Limits: 500 files, 20 MB

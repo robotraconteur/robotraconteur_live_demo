@@ -156,8 +156,13 @@ export class KernelClient {
      * Execute code. onMessage receives stream/display_data/execute_result/error/clear_output messages.
      * Resolves with the execute_reply.
      */
-    execute(code, onMessage, silent = false) {
-        return this._request({ type: "execute", code, silent }, onMessage);
+    execute(code, onMessage, silent = false, allowStdin = false) {
+        return this._request({ type: "execute", code, silent, allow_stdin: allowStdin }, onMessage);
+    }
+
+    /** Answer an input_request (input()/getpass()) sent during execute */
+    inputReply(value) {
+        this.conn.send({ type: "input_reply", value: String(value) });
     }
 
     complete(code, cursor_pos) {

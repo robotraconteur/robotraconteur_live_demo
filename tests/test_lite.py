@@ -131,6 +131,30 @@ def main():
         assert result["binlen"] == 256, result
         print("file sync ok")
 
+        # input(): the kernel sends input_request on the stdin channel and resumes with the reply
+        result = page.evaluate("""async () => {
+            const w = """ + JS_NOTEBOOK + """;
+            const kernel = w.sessionContext.session.kernel;
+            const future = kernel.requestExecute({allow_stdin: true, code:
+                "name = input('Your name: ')\\nimport getpass\\npw = getpass.getpass()\\n" +
+                "print(f'Hello {name}, password has {len(pw)} characters')"});
+            const prompts = [];
+            let out = '';
+            future.onStdin = (msg) => {
+                if (msg.header.msg_type !== 'input_request') return;
+                prompts.push([msg.content.prompt, msg.content.password]);
+                kernel.sendInputReply({status: 'ok', value: msg.content.password ? 'secret' : 'Reynard'},
+                                      msg.header);
+            };
+            future.onIOPub = (msg) => { if (msg.header.msg_type === 'stream') out += msg.content.text; };
+            await future.done;
+            return {out, prompts};
+        }""")
+        print(f"input: {result}")
+        assert "Hello Reynard, password has 6 characters" in result["out"], result
+        assert result["prompts"] == [["Your name: ", False], ["Password: ", True]], result
+        print("input ok")
+
         # Kernel restart restores the sandbox snapshot: variables are gone and Reynard works again
         t = time.time()
         page.evaluate("async () => { const w = " + JS_NOTEBOOK + "; await w.sessionContext.session.kernel.restart(); }")

@@ -180,6 +180,9 @@ export class RRV86Kernel extends BaseKernel {
       case 'clear_output':
         this.clearOutput({ wait: !!msg.wait });
         break;
+      case 'input_request':
+        this.inputRequest({ prompt: msg.prompt, password: !!msg.password });
+        break;
     }
   }
 
@@ -235,7 +238,8 @@ export class RRV86Kernel extends BaseKernel {
           }
           this._forward(msg);
         },
-        !!content.silent
+        !!content.silent,
+        content.allow_stdin !== false
       );
     } catch (e) {
       // The guest Python process died (for example a native crash); it is restarted automatically
@@ -304,7 +308,9 @@ export class RRV86Kernel extends BaseKernel {
   }
 
   inputReply(content: KernelMessage.IInputReplyMsg['content']): void {
-    // input() is not supported yet
+    if (this._client && !this._client.closed) {
+      this._client.inputReply(content.status === 'ok' ? (content as any).value : '');
+    }
   }
 
   async commOpen(msg: KernelMessage.ICommOpenMsg): Promise<void> {

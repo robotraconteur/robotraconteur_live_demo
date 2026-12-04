@@ -88,6 +88,68 @@ class Router:
 router = Router()
 
 
+class StdinState:
+    """input() support: the main thread sends input_request and waits for the browser's input_reply."""
+
+    def __init__(self):
+        self.allowed = False
+        self.lock = threading.Lock()
+        self.event = None
+        self.value = None
+        self.channel = None
+
+    def reply(self, channel, value):
+        with self.lock:
+            if self.event is not None and channel is self.channel:
+                self.value = value
+                self.event.set()
+
+    def disconnect(self, channel):
+        with self.lock:
+            if self.event is not None and channel is self.channel:
+                self.value = None
+                self.event.set()
+
+
+stdin_state = StdinState()
+
+
+def _read_stdin(prompt, password):
+    from IPython.core.error import StdinNotImplementedError
+    if not stdin_state.allowed or router.channel is None:
+        raise StdinNotImplementedError("input() is not available in this context")
+    sys.stdout.flush()
+    sys.stderr.flush()
+    ev = threading.Event()
+    with stdin_state.lock:
+        stdin_state.event = ev
+        stdin_state.value = None
+        stdin_state.channel = router.channel
+    try:
+        router.send({"type": "input_request", "id": router.current_id, "prompt": str(prompt),
+                     "password": bool(password)})
+        # Short waits keep the main thread responsive to KeyboardInterrupt
+        while not ev.wait(0.2):
+            if stdin_state.channel is None or stdin_state.channel.closed:
+                break
+        value = stdin_state.value
+    finally:
+        with stdin_state.lock:
+            stdin_state.event = None
+            stdin_state.channel = None
+    if value is None:
+        raise EOFError("stdin closed")
+    return value
+
+
+def raw_input(prompt=""):
+    return _read_stdin(prompt, False)
+
+
+def getpass_input(prompt="Password: ", stream=None):
+    return _read_stdin(prompt, True)
+
+
 class StreamWriter:
     def __init__(self, name, fallback):
         self.name = name
@@ -257,6 +319,8 @@ def reader_thread(channel, requests):
                     signal.pthread_kill(MAIN_THREAD_ID, signal.SIGINT)
                 elif t == "ping":
                     channel.send({"type": "pong", "id": msg.get("id")})
+                elif t == "input_reply":
+                    stdin_state.reply(channel, str(msg.get("value", "")))
                 elif t in ("put_file", "list_files", "get_file"):
                     handle_file_request(channel, msg)
                 else:
@@ -265,6 +329,7 @@ def reader_thread(channel, requests):
         pass
     finally:
         channel.closed = True
+        stdin_state.disconnect(channel)
         requests.put((channel, {"type": "_disconnect"}))
 
 
@@ -293,6 +358,7 @@ def handle_execute(shell, channel, msg):
     channel.send({"type": "status", "id": rid, "state": "busy"})
     status = "ok"
     count = shell.execution_count
+    stdin_state.allowed = bool(msg.get("allow_stdin", False))
     try:
         result = shell.run_cell(msg.get("code", ""), store_history=not msg.get("silent", False),
                                 silent=msg.get("silent", False))
@@ -306,6 +372,7 @@ def handle_execute(shell, channel, msg):
         status = "error"
         router.send({"type": "error", "id": rid, "ename": "InternalError", "evalue": "",
                      "traceback": traceback.format_exc().splitlines()})
+    stdin_state.allowed = False
     sys.stdout.flush()
     sys.stderr.flush()
     channel.send({"type": "execute_reply", "id": rid, "status": status,
@@ -348,6 +415,10 @@ def main():
     shell = make_shell()
     sys.stdout = StreamWriter("stdout", real_stdout)
     sys.stderr = StreamWriter("stderr", real_stderr)
+    import builtins
+    import getpass
+    builtins.input = raw_input
+    getpass.getpass = getpass_input
 
     server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
