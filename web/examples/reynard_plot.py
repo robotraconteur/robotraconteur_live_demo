@@ -11,9 +11,9 @@ import plotly.graph_objects as go
 
 c = RRN.ConnectService('rr+tcp://localhost:29200?service=reynard')
 
-# Start on the left and drive diagonally for 2 seconds
+# Start on the left and drive diagonally down for 2 seconds
 c.teleport(-0.5, 0)
-c.drive_robot(0.1, 0.05, 2.0, False)
+c.drive_robot(0.1, -0.05, 2.0, False)
 
 xs, ys = [], []
 t0 = time.time()
