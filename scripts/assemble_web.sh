@@ -40,7 +40,7 @@ done
 # Sandbox web sources
 cp -r "$ROOT/web/rrsandbox" "$WEB/"
 cp "$ROOT/web/reynard/"* "$WEB/reynard/"
-cp "$ROOT/web/standalone.html" "$ROOT/web/index.html" "$WEB/"
+cp "$ROOT/web/standalone.html" "$ROOT/web/index.html" "$ROOT/web/ur5e.html" "$WEB/"
 rm -rf "$WEB/app" "$WEB/examples"
 mkdir -p "$WEB/app"
 cp "$ROOT/web/app/"*.js "$ROOT/web/app/"*.css "$WEB/app/"

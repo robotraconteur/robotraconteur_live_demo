@@ -163,3 +163,12 @@ main { flex: 1; display: flex; min-height: 0; }
     #left { min-height: 640px; }
     #right { width: 100%; max-width: none; border-left: none; border-top: 1px solid var(--border); }
 }
+
+/* UR5e page (ur5e.html): the 3D panel fills the right column */
+#right.ur5e { width: 46vw; max-width: 900px; overflow: hidden; display: flex; }
+#ur5e { flex: 1; width: 100%; height: 100%; min-height: 560px; border: 0; display: block; }
+.page-link { color: var(--accent); text-decoration: none; font-size: 13px; }
+.page-link:hover { text-decoration: underline; }
+@media (max-width: 1100px) {
+    #right.ur5e { width: 100%; height: 640px; }
+}

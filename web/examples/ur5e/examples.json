@@ -1,0 +1,11 @@
+[
+  {"file": "ur5e_tutorial.py", "title": "UR5e tutorial"},
+  {"file": "ur5e_jog.py", "title": "Jog (jog_freespace, jog_joint)"},
+  {"file": "ur5e_trajectory.py", "title": "Joint trajectories"},
+  {"file": "ur5e_position_command.py", "title": "Streaming position commands"},
+  {"file": "ur5e_gripper.py", "title": "Vacuum gripper and inverse kinematics"},
+  {"file": "ur5e_camera.py", "title": "Camera images"},
+  {"file": "ur5e_camera_stream.py", "title": "Camera streaming"},
+  {"file": "ur5e_pick_place.py", "title": "Pick and place with the camera"},
+  {"file": "ur5e_find_service.py", "title": "Find devices by type"}
+]
