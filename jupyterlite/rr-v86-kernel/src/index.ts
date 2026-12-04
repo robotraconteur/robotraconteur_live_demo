@@ -2,9 +2,12 @@ import { JupyterFrontEnd, JupyterFrontEndPlugin } from '@jupyterlab/application'
 import { ICommandPalette, MainAreaWidget, Notification } from '@jupyterlab/apputils';
 import { PageConfig, URLExt } from '@jupyterlab/coreutils';
 import { IFrame } from '@jupyterlab/ui-components';
+import { IServerSettings, ITerminalManager, ServerConnection, Terminal } from '@jupyterlab/services';
+import type { ServiceManagerPlugin } from '@jupyterlab/services';
 import { IKernelClient, IKernelSpecs } from '@jupyterlite/services';
 
 import { RRV86Kernel, SandboxManager } from './kernel';
+import { SandboxTerminalManager } from './terminal';
 
 import '../style/index.css';
 
@@ -19,6 +22,38 @@ const LOGO =
       '<text x="32" y="42" font-size="28" text-anchor="middle" fill="white" font-family="sans-serif">RR</text></svg>'
   );
 
+function pluginConfig(): any {
+  return JSON.parse(PageConfig.getOption('litePluginSettings') || '{}')[PLUGIN_ID] || {};
+}
+
+function sandboxBase(): string {
+  return URLExt.join(PageConfig.getBaseUrl(), pluginConfig().sandboxUrl || 'sandbox/');
+}
+
+// One virtual machine per page, shared by the kernels and the terminals
+let sandboxManager: SandboxManager | null = null;
+function getSandboxManager(): SandboxManager {
+  if (!sandboxManager) {
+    sandboxManager = new SandboxManager(sandboxBase());
+  }
+  return sandboxManager;
+}
+
+/** JupyterLab terminals are shells in the sandbox virtual machine */
+const terminalManagerPlugin: ServiceManagerPlugin<Terminal.IManager> = {
+  id: 'rr-v86-kernel:terminal-manager',
+  description: 'Terminals running in the Robot Raconteur sandbox virtual machine',
+  autoStart: true,
+  provides: ITerminalManager,
+  optional: [IServerSettings],
+  activate: (_: null, serverSettings: ServerConnection.ISettings | null): Terminal.IManager => {
+    return new SandboxTerminalManager(
+      getSandboxManager,
+      serverSettings ?? ServerConnection.makeSettings()
+    );
+  }
+};
+
 const plugin: JupyterFrontEndPlugin<void> = {
   id: PLUGIN_ID,
   description: 'Python + Robot Raconteur kernel running in a v86 Linux virtual machine',
@@ -31,11 +66,8 @@ const plugin: JupyterFrontEndPlugin<void> = {
     kernelClient: IKernelClient | null,
     palette: ICommandPalette | null
   ) => {
-    const config =
-      JSON.parse(PageConfig.getOption('litePluginSettings') || '{}')[PLUGIN_ID] || {};
-    const sandboxBase = URLExt.join(PageConfig.getBaseUrl(), config.sandboxUrl || 'sandbox/');
-    const reynardUrl = URLExt.join(sandboxBase, 'reynard/index.html');
-    const manager = new SandboxManager(sandboxBase);
+    const reynardUrl = URLExt.join(sandboxBase(), 'reynard/index.html');
+    const manager = getSandboxManager();
 
     // Boot progress as a JupyterLab notification
     let notificationId: string | null = null;
@@ -135,4 +167,4 @@ const plugin: JupyterFrontEndPlugin<void> = {
   }
 };
 
-export default [plugin];
+export default [plugin, terminalManagerPlugin];

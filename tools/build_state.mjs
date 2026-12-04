@@ -7,7 +7,7 @@
 
 import path from "node:path";
 import fs from "node:fs";
-import { KernelClient } from "../web/rrsandbox/bridge.js";
+import { JsonLineConnection, KernelClient } from "../web/rrsandbox/bridge.js";
 
 const WEB = path.resolve(process.argv[2] || "build/web");
 const MEMORY_MB = parseInt(process.argv[3] || "512");
@@ -71,6 +71,8 @@ await waitPort(9100, 30 * 60 * 1000);
 log("kernel runner port open");
 await waitPort(29210, 30 * 60 * 1000);
 log("reynard relay port open");
+await waitPort(9101, 30 * 60 * 1000);
+log("terminal server port open");
 
 const kernel = await KernelClient.connect(emulator.network_adapter);
 log(`kernel hello: python ${kernel.hello.python.split(" ")[0]}, ipython ${kernel.hello.ipython}`);
@@ -101,6 +103,23 @@ await run("import numpy as np\nnp.linalg.svd(np.random.rand(20, 20))\nprint(np.l
 await run("import matplotlib.pyplot as plt\nplt.plot([0, 1], [0, 1])\nplt.title('warmup')\nplt.show()");
 await run("import time\nt = time.perf_counter()\ntry:\n    1/0\nexcept Exception:\n    pass\nprint('ok')");
 kernel.close();
+
+// Warm up a terminal session (bash and its startup files)
+{
+    const term = await JsonLineConnection.open(emulator.network_adapter, 9101);
+    let text = "", exited = false;
+    term.onMessage((m) => {
+        if (m.type === "stdout") text += m.data;
+        if (m.type === "exit") exited = true;
+    });
+    term.send({ type: "open", rows: 24, cols: 80 });
+    term.send({ type: "stdin", data: "ls /opt/rrsandbox; python3 --version; exit\r" });
+    const t0 = Date.now();
+    while (!exited && Date.now() - t0 < 120000) await new Promise((r) => setTimeout(r, 200));
+    log(`terminal warmup (${((Date.now() - t0) / 1000).toFixed(1)}s, exited=${exited}):\n${text}`);
+    if (!exited || !text.includes("Python 3")) throw new Error("terminal warmup failed");
+    term.close();
+}
 
 // Give the guest a moment to settle (close sockets) before the snapshot
 await new Promise((r) => setTimeout(r, 5000));

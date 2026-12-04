@@ -1,0 +1,13 @@
+#!/sbin/openrc-run
+description="Terminal server for the JupyterLite terminal (guest port 9101)"
+command="/usr/bin/python3"
+command_args="/opt/rrsandbox/rr_terminal_server.py"
+supervisor=supervise-daemon
+respawn_delay=1
+respawn_max=0
+directory="/root"
+output_log="/var/log/rr-terminal.log"
+error_log="/var/log/rr-terminal.log"
+depend() {
+    need networking
+}

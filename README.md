@@ -22,11 +22,16 @@ Browser page (static files only)
      └─ Alpine i386 guest (9p root filesystem, files fetched lazily)
           rr_kernel_runner.py   IPython InteractiveShell, :9100
           reynard_sandbox.py    Reynard sim + RR service rr+tcp://localhost:29200, GUI relay :29210
+          rr_terminal_server.py shells on pseudo terminals for JupyterLab terminals, :9101
 ```
 
 * [guest/rr_kernel_runner.py](guest/rr_kernel_runner.py): a minimal Jupyter-like kernel. It handles execute,
   complete, inspect, interrupt (SIGINT), `input()` and file sync, and sends back rich display data such as inline
   matplotlib.
+* [guest/rr_terminal_server.py](guest/rr_terminal_server.py): one bash shell on a pseudo terminal per connection, for
+  the JupyterLab Terminal (launcher, File → New → Terminal). It runs as root inside the user's own virtual machine
+  and starts in `/root/work`. The extension provides JupyterLab's terminal service
+  ([src/terminal.ts](jupyterlite/rr-v86-kernel/src/terminal.ts)) in place of the server-based one.
 * [guest/reynard_sandbox.py](guest/reynard_sandbox.py): runs the unmodified Reynard simulation and RR service. The GUI
   socket.io events are relayed as JSON lines.
 * [web/rrsandbox/bridge.js](web/rrsandbox/bridge.js): loads v86 and restores the snapshot. It also provides the kernel
@@ -68,7 +73,7 @@ scripts/run_tests.sh tests/test_lite.py chromium
 ## Status and measurements
 
 The automated tests pass in **Chromium, Firefox and WebKit**, both for the standalone page and for JupyterLite
-(tutorial notebook, Reynard panel events, file sync, `input()`, kernel restart). All numbers below come from a local static server.
+(tutorial notebook, Reynard panel events, file sync, `input()`, terminal, kernel restart). All numbers below come from a local static server.
 
 | | Chromium | Firefox | WebKit |
 |---|---|---|---|
@@ -110,5 +115,10 @@ Further numbers, measured in Chromium:
   (`/root/work`). Before each cell, new or changed browser files are copied into the guest. After each cell, files the
   guest created or changed are copied back to the file browser. Notebooks are not copied. Limits: 500 files, 20 MB
   per file. See [src/filesync.ts](jupyterlite/rr-v86-kernel/src/filesync.ts).
-* One virtual machine is shared by all notebooks on the page. A kernel restart restores the snapshot, which also
+* **Terminal.** The virtual machine has no internet access (the v86 "fetch" adapter only relays plain HTTP through the
+  browser), so `pip install` and `apk add` don't work. Files created in the terminal reach the file browser after the
+  next notebook cell runs (file sync runs around cells). A kernel restart restores the snapshot, and open terminals
+  reconnect to a new shell. A new `python3` process in the terminal does not share the warmed-up kernel, so its first
+  imports can take tens of seconds.
+* One virtual machine is shared by all notebooks and terminals on the page. A kernel restart restores the snapshot, which also
   resets Reynard.

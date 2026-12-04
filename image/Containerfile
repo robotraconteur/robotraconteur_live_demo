@@ -6,7 +6,7 @@ ENV KERNEL=virt
 
 RUN apk add --no-cache openrc alpine-base agetty alpine-conf linux-$KERNEL linux-firmware-none \
     python3 py3-numpy py3-pip py3-aiohttp py3-requests py3-blinker py3-matplotlib py3-matplotlib-inline \
-    ipython libstdc++ libgcc openssl
+    ipython libstdc++ libgcc openssl bash nano less
 
 # Replace Alpine's OpenBLAS: its generic routines use SSSE3 (palignr), which v86 does not emulate (SIGILL).
 # libopenblas-v86.so is built for TARGET=PRESCOTT (SSE3) by scripts/build_openblas.sh
@@ -42,7 +42,7 @@ RUN chmod +x /opt/rrsandbox/init.d/* && cp /opt/rrsandbox/init.d/* /etc/init.d/ 
 # https://wiki.alpinelinux.org/wiki/Alpine_Linux_in_a_chroot#Preparing_init_services
 RUN for i in devfs dmesg mdev hwdrivers; do rc-update add $i sysinit; done && \
     for i in hwclock modules sysctl hostname syslog bootmisc networking; do rc-update add $i boot; done && \
-    rc-update add reynard-sandbox default && rc-update add rr-kernel default && \
+    rc-update add reynard-sandbox default && rc-update add rr-kernel default && rc-update add rr-terminal default && \
     rc-update add killprocs shutdown
 
 # Trim files that are never used in the sandbox: test suites, type stubs, headers, docs, pip caches

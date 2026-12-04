@@ -53,6 +53,30 @@ JS_ALL_EXECUTED = """() => {
     return prompts.length > 0 && prompts.every(p => /^\\[\\d+\\]:$/.test(p));
 }"""
 
+JS_TERMINAL = """(() => {
+    for (const w of window.jupyterapp.shell.widgets('main')) {
+        if (w.content && w.content.session && typeof w.content.session.send === 'function' &&
+            w.content.session.model && !w.sessionContext) return w;
+    }
+    return null;
+})()"""
+
+# Collect terminal output in window.__termOut and run a command
+JS_TERM_RUN = """async (cmd) => {
+    const w = """ + JS_TERMINAL + """;
+    const session = w.content.session;
+    if (!window.__termHooked || window.__termHooked !== session) {
+        window.__termOut = '';
+        session.messageReceived.connect((_, m) => { if (m.type === 'stdout') window.__termOut += m.content[0]; });
+        window.__termHooked = session;
+    }
+    session.send({type: 'stdin', content: [cmd + '\\r']});
+}"""
+
+
+def term_wait(page, text, timeout=120000):
+    page.wait_for_function("(t) => (window.__termOut || '').includes(t)", arg=text, timeout=timeout, polling=500)
+
 
 def main():
     serve()
@@ -69,6 +93,11 @@ def main():
 
         reynard = page.frame_locator("iframe[src*='reynard']")
         expect(reynard.locator("#sandbox-status")).to_have_text("Connected to robot sandbox", timeout=120000)
+        # The play area keeps its fixed 800x400 size even when the panel is narrower (it scrolls instead)
+        box = reynard.locator("#reynard-canvas").bounding_box()
+        panel = page.locator("iframe[src*='reynard']").bounding_box()
+        print(f"reynard canvas {box['width']:.0f}x{box['height']:.0f}, panel width {panel['width']:.0f}")
+        assert abs(box["width"] - 800) < 2 and abs(box["height"] - 400) < 2, box
 
         t = time.time()
         page.evaluate("() => { const w = " + JS_NOTEBOOK + "; window.jupyterapp.shell.activateById(w.id); }")
@@ -155,6 +184,21 @@ def main():
         assert result["prompts"] == [["Your name: ", False], ["Password: ", True]], result
         print("input ok")
 
+        # Terminal: JupyterLab's terminal runs a shell in the sandbox virtual machine
+        assert page.evaluate("() => window.jupyterapp.serviceManager.terminals.isAvailable()"), "terminals unavailable"
+        t = time.time()
+        page.evaluate("async () => { await window.jupyterapp.commands.execute('terminal:create-new'); }")
+        page.wait_for_function("() => { const w = " + JS_TERMINAL + "; "
+                               "return !!w && w.content.session.connectionStatus === 'connected'; }",
+                               timeout=120000, polling=500)
+        page.evaluate(JS_TERM_RUN, "echo term-$((6*7)); cat sync_in.txt; "
+                      "python3 -c 'import RobotRaconteur; print(\"rr-import-ok\")'; tput cols")
+        term_wait(page, "term-42")
+        term_wait(page, "rr-import-ok")
+        print(f"terminal in {time.time() - t:.1f} s")
+        assert "hello from the browser" in page.evaluate("() => window.__termOut"), page.evaluate("() => window.__termOut")
+        print("terminal ok")
+
         # Kernel restart restores the sandbox snapshot: variables are gone and Reynard works again
         t = time.time()
         page.evaluate("async () => { const w = " + JS_NOTEBOOK + "; await w.sessionContext.session.kernel.restart(); }")
@@ -172,6 +216,12 @@ def main():
         }""")
         print(f"after restart: {result}")
         assert result.startswith("False") and "[0.0, 0.0]" in result, result
+
+        # The open terminal reconnects to a new shell in the restored machine
+        term_wait(page, "robot sandbox was restarted")
+        page.evaluate(JS_TERM_RUN, "echo after-$((20+1))")
+        term_wait(page, "after-21")
+        print("terminal after restart ok")
         page.screenshot(path="/work/build/test_lite.png")
         browser.close()
     print("ALL TESTS PASSED")

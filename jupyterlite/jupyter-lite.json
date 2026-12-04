@@ -8,6 +8,9 @@
       }
     },
     "exposeAppInBrowser": true,
-    "defaultKernelName": "python-rr-v86"
+    "defaultKernelName": "python-rr-v86",
+    "disabledExtensions": [
+      "@jupyterlab/services-extension:terminal-manager"
+    ]
   }
 }

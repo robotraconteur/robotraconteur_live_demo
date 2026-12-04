@@ -26,20 +26,37 @@ export class SandboxManager {
   }
 
   async restart(): Promise<any> {
-    if (this._sandbox) {
+    // Replace the promise synchronously so get() never returns the machine being destroyed
+    const old = this._sandbox;
+    const relay = this._relay;
+    this._relay = null;
+    this._sandbox = (async () => {
+      if (old) {
+        try {
+          (await old).destroy();
+        } catch (e) {
+          // ignore a failed start
+        }
+      }
+      if (relay) {
+        relay.close();
+      }
+      return this._start();
+    })();
+    for (const cb of [...this._restartListeners]) {
       try {
-        const old = await this._sandbox;
-        old.destroy();
+        cb();
       } catch (e) {
-        // ignore a failed start
+        console.error(e);
       }
     }
-    if (this._relay) {
-      this._relay.close();
-      this._relay = null;
-    }
-    this._sandbox = this._start();
     return this._sandbox;
+  }
+
+  /** Called when the virtual machine is restarted (all guest processes and connections are gone) */
+  onRestart(cb: () => void): () => void {
+    this._restartListeners.add(cb);
+    return () => this._restartListeners.delete(cb);
   }
 
   private async _start(): Promise<any> {
@@ -64,6 +81,7 @@ export class SandboxManager {
   private _base: string;
   private _sandbox: Promise<any> | null = null;
   private _relay: BroadcastChannel | null = null;
+  private _restartListeners = new Set<() => void>();
 }
 
 export namespace RRV86Kernel {

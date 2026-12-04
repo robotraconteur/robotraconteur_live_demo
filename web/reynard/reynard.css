@@ -22,9 +22,11 @@ h1, h3 {
     color: #2a7a2a;
 }
 
+/* The play area keeps its fixed size; a narrow panel scrolls instead of shrinking it */
 .reynard-canvas {
-    width: fit-content;
-    height: fit-content;
+    width: max-content;
+    height: max-content;
+    flex-shrink: 0;
     border: 3px solid black;
     display: block;
     margin: auto;
@@ -33,7 +35,6 @@ h1, h3 {
 }
 
 #reynard-canvas {
-    max-width: 100%;
     display: block;
 }
 

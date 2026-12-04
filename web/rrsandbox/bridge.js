@@ -8,6 +8,7 @@
 
 export const KERNEL_PORT = 9100;
 export const REYNARD_RELAY_PORT = 29210;
+export const TERMINAL_PORT = 9101;
 
 function defaultBase() {
     return new URL("../", import.meta.url).href;
@@ -413,6 +414,17 @@ export class RRSandbox {
             this._kernel = await KernelClient.connect(this.adapter, KERNEL_PORT);
         }
         return this._kernel;
+    }
+
+    /**
+     * Open a shell on a pseudo terminal in the guest (guest/rr_terminal_server.py). Returns a JsonLineConnection;
+     * send {type: "stdin", data} and {type: "resize", rows, cols}, receive {type: "stdout", data} and {type: "exit"}.
+     */
+    async terminal(rows = 24, cols = 80, cwd = "") {
+        await this.waitForPort(TERMINAL_PORT, 300000);
+        const conn = await JsonLineConnection.open(this.adapter, TERMINAL_PORT);
+        conn.send({ type: "open", rows, cols, cwd });
+        return conn;
     }
 
     /** Connect to the Reynard GUI relay. Returns a JsonLineConnection of {event, data} messages. */
