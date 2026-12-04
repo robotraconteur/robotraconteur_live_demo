@@ -37,6 +37,16 @@ RUN for i in devfs dmesg mdev hwdrivers; do rc-update add $i sysinit; done && \
     rc-update add reynard-sandbox default && rc-update add rr-kernel default && \
     rc-update add killprocs shutdown
 
+# Trim files that are never used in the sandbox: test suites, type stubs, headers, docs, pip caches
+RUN SP=$(python3 -c "import sysconfig; print(sysconfig.get_paths()['purelib'])") && \
+    rm -rf $SP/numpy/*/tests $SP/numpy/tests $SP/numpy/f2py $SP/numpy/_core/include \
+        $SP/matplotlib/tests $SP/matplotlib/testing $SP/mpl_toolkits/*/tests \
+        $SP/IPython/*/tests $SP/IPython/tests \
+        /usr/lib/python3*/test /usr/lib/python3*/idlelib /usr/lib/python3*/tkinter /usr/lib/python3*/turtledemo \
+        /usr/lib/python3*/ensurepip /usr/share/doc /usr/share/man /usr/include /var/cache/apk/* /root/.cache && \
+    find / -xdev -name "*.pyi" -delete && \
+    find / -xdev -name "__pycache__" -type d -prune -exec rm -rf {} +
+
 # Precompile Python bytecode so the slow emulated CPU does not compile at runtime
 RUN python3 -m compileall -q /usr/lib/python3*/site-packages /opt/rrsandbox >/dev/null 2>&1 || true
 

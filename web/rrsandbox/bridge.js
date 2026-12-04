@@ -235,7 +235,7 @@ export class RRSandbox {
         } else {
             this.onStatus("Booting Linux (no snapshot available, this takes a while)...");
             config.bzimage_initrd_from_filesystem = true;
-            config.cmdline = "rw root=host9p rootfstype=9p rootflags=trans=virtio,cache=loose modules=virtio_pci tsc=reliable console=ttyS0";
+            config.cmdline = "rw root=host9p rootfstype=9p rootflags=trans=virtio,cache=none modules=virtio_pci tsc=reliable console=ttyS0";
         }
         this.emulator = new V86(config);
         if (this.onSerial) {
@@ -260,12 +260,12 @@ export class RRSandbox {
             try {
                 open = await Promise.race([
                     this.adapter.tcp_probe(port),
-                    new Promise((r) => setTimeout(() => r(false), 3000)),
+                    new Promise((r) => setTimeout(() => r("timeout"), 30000)),
                 ]);
             } catch (e) {
                 open = false;
             }
-            if (open) return true;
+            if (open === true) return true;
             await new Promise((r) => setTimeout(r, 1000));
         }
         throw new Error(`guest port ${port} did not open`);

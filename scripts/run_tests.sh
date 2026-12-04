@@ -5,6 +5,8 @@ set -e
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 TEST=${1:-tests/test_standalone.py}
 BROWSER=${2:-chromium}
-PW_IMAGE=${PW_IMAGE:-mcr.microsoft.com/playwright/python:v1.64.0-noble}
-podman run --rm --ipc=host -v "$ROOT":/work -w /work -e PYTHONUNBUFFERED=1 "$PW_IMAGE" \
-    python3 "$TEST" "$BROWSER"
+IMAGE=localhost/rrsandbox-test
+if ! podman image exists "$IMAGE"; then
+    podman build -t "$IMAGE" -f "$ROOT/tests/Containerfile" "$ROOT/tests" >/dev/null
+fi
+podman run --rm --ipc=host -v "$ROOT":/work -w /work -e PYTHONUNBUFFERED=1 "$IMAGE" python3 "$TEST" "$BROWSER"

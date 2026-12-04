@@ -24,13 +24,29 @@ podman export "$CONTAINER_NAME" -o "$ROOT/build/rootfs.tar"
 podman rm "$CONTAINER_NAME" >/dev/null
 
 # Convert to the v86 9p filesystem: a JSON index plus files named by sha256 (zstd compressed)
-rm -rf "$OUT/rrsandbox-rootfs-flat"
+# Files are content addressed, so existing ones are reused (copy-to-sha256 skips them); unused ones are pruned below
 podman run --rm -v "$ROOT/build":/build -v "$V86_SRC/tools":/v86tools:ro docker.io/library/python:3.14-slim sh -c '
     set -e
     tar -f /build/rootfs.tar --delete ".dockerenv" 2>/dev/null || true
     tar -f /build/rootfs.tar --delete "run/.containerenv" 2>/dev/null || true
     python3 /v86tools/fs2json.py --zstd --out /build/web/images/rrsandbox-fs.json /build/rootfs.tar
     mkdir -p /build/web/images/rrsandbox-rootfs-flat
-    python3 /v86tools/copy-to-sha256.py --zstd /build/rootfs.tar /build/web/images/rrsandbox-rootfs-flat
+    python3 /v86tools/copy-to-sha256.py --zstd /build/rootfs.tar /build/web/images/rrsandbox-rootfs-flat | grep -v "^Exists" | tail -3
+    python3 - <<PYEOF
+import json, os, re
+d = "/build/web/images/rrsandbox-rootfs-flat"
+used = set()
+def walk(o):
+    if isinstance(o, list):
+        for x in o: walk(x)
+    elif isinstance(o, str) and re.fullmatch("[0-9a-f]{8,64}", o):
+        used.add(o)
+walk(json.load(open("/build/web/images/rrsandbox-fs.json")))
+removed = 0
+for f in os.listdir(d):
+    if f.split(".")[0] not in used:
+        os.remove(os.path.join(d, f)); removed += 1
+print("pruned", removed, "unused files")
+PYEOF
 '
 du -sh "$OUT/rrsandbox-rootfs-flat" "$OUT/rrsandbox-fs.json"

@@ -27,18 +27,24 @@ const emulator = new V86({
     vga_memory_size: 2 * 1024 * 1024,
     net_device: { type: "virtio", relay_url: "fetch" },
     bzimage_initrd_from_filesystem: true,
-    cmdline: "rw root=host9p rootfstype=9p rootflags=trans=virtio,cache=loose modules=virtio_pci tsc=reliable console=ttyS0",
+    cmdline: "rw root=host9p rootfstype=9p rootflags=trans=virtio,cache=none modules=virtio_pci tsc=reliable console=ttyS0",
     filesystem: {
         baseurl: path.join(WEB, "images/rrsandbox-rootfs-flat"),
         basefs: path.join(WEB, "images/rrsandbox-fs.json"),
     },
 });
 
-let serial = "";
+let serial = "", loggedIn = false;
 emulator.add_listener("serial0-output-byte", (b) => {
     const c = String.fromCharCode(b);
     serial += c;
     if (process.env.SHOW_SERIAL) process.stdout.write(c);
+    if (!loggedIn && serial.includes("localhost:~# ")) {
+        loggedIn = true;
+        log("login prompt reached");
+        // Show service status in the console log (diagnostics if the ports never open)
+        emulator.serial0_send("ip addr show eth0 | grep inet; netstat -ltn\n");
+    }
 });
 
 await new Promise((r) => emulator.add_listener("emulator-ready", r));
@@ -49,9 +55,10 @@ async function waitPort(port, timeoutMs) {
     while (Date.now() - t < timeoutMs) {
         const open = await Promise.race([
             emulator.network_adapter.tcp_probe(port),
-            new Promise((r) => setTimeout(() => r(false), 3000)),
+            new Promise((r) => setTimeout(() => r("timeout"), 30000)),
         ]);
-        if (open) return;
+        if (open === true) return;
+        if (process.env.DEBUG_PROBE) log(`probe ${port}: ${open}`);
         await new Promise((r) => setTimeout(r, 2000));
     }
     console.log(serial.slice(-4000));
