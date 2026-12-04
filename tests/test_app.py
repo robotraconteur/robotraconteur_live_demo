@@ -141,13 +141,25 @@ def main():
         print(f"events:\n{out}")
         assert "Stopped." in out, out
 
+        # Discovery
+        open_file(page, "reynard_find_service.py")
+        out, took = run_program(page)
+        print(f"find service: {took:.1f} s\n{out}")
+        assert "Found 1 service(s)" in out and "Connected! Reynard is at" in out, out
+        expect(gui.locator("#reynard-output")).to_contain_text("You found me!", timeout=30000)
+        open_file(page, "reynard_subscribe_service.py")
+        out, took = run_program(page)
+        print(f"subscribe service: {took:.1f} s\n{out}")
+        assert "Connected to reynard" in out and "Reynard is at" in out and "Subscription closed" in out, out
+        expect(gui.locator("#reynard-output")).to_contain_text("Connected by a subscription!", timeout=30000)
+
         # Terminal: the last program was copied to the work directory
         page.click("[data-tab=terminal]")
         rows = page.locator("#terminal .xterm-rows")
         expect(rows).to_contain_text("#", timeout=120000)
         page.keyboard.type("ls; echo term-$((6*7))\n")
         expect(rows).to_contain_text("term-42", timeout=60000)
-        expect(rows).to_contain_text("reynard_events.py", timeout=10000)
+        expect(rows).to_contain_text("reynard_subscribe_service.py", timeout=10000)
         page.click("[data-tab=output]")
 
         # Restart the virtual machine

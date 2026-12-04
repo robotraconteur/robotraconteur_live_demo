@@ -2,5 +2,7 @@
   {"file": "reynard_tutorial.py", "title": "Reynard tutorial"},
   {"file": "reynard_events.py", "title": "Events and callbacks"},
   {"file": "reynard_plot.py", "title": "Plot Reynard's path"},
-  {"file": "reynard_input.py", "title": "Interactive commands (input)"}
+  {"file": "reynard_input.py", "title": "Interactive commands (input)"},
+  {"file": "reynard_find_service.py", "title": "Find services (FindServiceByType)"},
+  {"file": "reynard_subscribe_service.py", "title": "Subscribe to services (SubscribeServiceByType)"}
 ]
