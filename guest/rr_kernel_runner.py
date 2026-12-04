@@ -157,12 +157,12 @@ def make_shell():
     shell.display_pub = BridgeDisplayPublisher(shell=shell)
     shell.displayhook = BridgeDisplayHook(shell=shell)
     shell.display_trap.hook = shell.displayhook
-    # Show matplotlib figures inline as PNG if matplotlib-inline is available
+    # Show matplotlib figures inline as PNG (like %matplotlib inline in Jupyter)
     try:
-        import matplotlib_inline  # noqa: F401
-        os.environ.setdefault("MPLBACKEND", "module://matplotlib_inline.backend_inline")
-    except ImportError:
+        shell.enable_matplotlib("inline")
+    except Exception as e:
         os.environ.setdefault("MPLBACKEND", "Agg")
+        sys.__stderr__.write(f"matplotlib inline backend not available: {e}\n")
     return shell
 
 

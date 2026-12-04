@@ -1,0 +1,90 @@
+"""End-to-end test of the JupyterLite site (build/lite) with the rr-v86 kernel, in headless Chromium.
+
+Opens the Reynard tutorial notebook, runs all cells and checks the outputs, the Reynard GUI panel and a GUI message
+event. Runs in the podman test container (scripts/run_tests.sh tests/test_lite.py); the site is served on the
+container's own loopback interface.
+"""
+
+import functools
+import http.server
+import os
+import sys
+import threading
+import time
+
+from playwright.sync_api import expect, sync_playwright
+
+LITE = os.environ.get("LITE_DIR", "/work/build/lite")
+PORT = 8766
+BOOT_TIMEOUT_MS = int(os.environ.get("BOOT_TIMEOUT_MS", str(15 * 60 * 1000)))
+
+
+class Handler(http.server.SimpleHTTPRequestHandler):
+    extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, ".mjs": "text/javascript",
+                      ".wasm": "application/wasm", ".js": "text/javascript"}
+
+    def log_message(self, *a):
+        pass
+
+
+def serve():
+    handler = functools.partial(Handler, directory=LITE)
+    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), handler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+
+
+JS_KERNEL_IDLE = """() => {
+    const w = window.jupyterapp && window.jupyterapp.shell.currentWidget;
+    const k = w && w.sessionContext && w.sessionContext.session && w.sessionContext.session.kernel;
+    return !!k && k.status === 'idle' && k.name === 'python-rr-v86';
+}"""
+
+JS_ALL_EXECUTED = """() => {
+    const prompts = [...document.querySelectorAll('.jp-Notebook .jp-CodeCell .jp-InputPrompt')]
+        .map(p => p.textContent.trim());
+    return prompts.length > 0 && prompts.every(p => /^\\[\\d+\\]:$/.test(p));
+}"""
+
+
+def main():
+    serve()
+    browser_name = sys.argv[1] if len(sys.argv) > 1 else "chromium"
+    with sync_playwright() as p:
+        browser = getattr(p, browser_name).launch()
+        page = browser.new_page(viewport={"width": 1600, "height": 1000})
+        page.on("console", lambda m: print(f"[console] {m.text}")
+                if "rr-v86" in m.text or "rrsandbox" in m.text or m.type == "error" else None)
+        t0 = time.time()
+        page.goto(f"http://127.0.0.1:{PORT}/lab/index.html?path=reynard_the_robot.ipynb")
+        page.wait_for_function(JS_KERNEL_IDLE, timeout=BOOT_TIMEOUT_MS, polling=1000)
+        print(f"kernel idle in {time.time() - t0:.1f} s")
+
+        reynard = page.frame_locator("iframe[src*='reynard']")
+        expect(reynard.locator("#sandbox-status")).to_have_text("Connected to robot sandbox", timeout=120000)
+
+        t = time.time()
+        page.evaluate("() => window.jupyterapp.commands.execute('notebook:run-all-cells')")
+        page.wait_for_function(JS_ALL_EXECUTED, timeout=10 * 60 * 1000, polling=1000)
+        print(f"all cells executed in {time.time() - t:.1f} s")
+
+        outputs = page.locator(".jp-Notebook .jp-OutputArea").all_inner_texts()
+        text = "\n".join(outputs)
+        print(text)
+        assert "Error" not in text and "Traceback" not in text, text
+        assert "0.1" in text and "-0.2" in text, text
+        assert page.locator(".jp-Notebook .jp-OutputArea img").count() >= 1, "no matplotlib figure"
+
+        expect(reynard.locator("#reynard-output")).to_contain_text("Hello from Jupyter in the browser!",
+                                                                    timeout=30000)
+        reynard.locator("#reynard-talk-input").fill("Hello from the Reynard panel")
+        reynard.locator("#reynard-send-submit").click()
+        expect(page.locator(".jp-Notebook")).to_contain_text("Reynard received: Hello from the Reynard panel",
+                                                             timeout=60000)
+        print("event ok")
+        page.screenshot(path="/work/build/test_lite.png")
+        browser.close()
+    print("ALL TESTS PASSED")
+
+
+if __name__ == "__main__":
+    main()

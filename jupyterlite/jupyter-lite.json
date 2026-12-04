@@ -6,6 +6,7 @@
       "rr-v86-kernel:plugin": {
         "sandboxUrl": "sandbox/"
       }
-    }
+    },
+    "exposeAppInBrowser": true
   }
 }
