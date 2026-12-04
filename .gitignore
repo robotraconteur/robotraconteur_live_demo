@@ -8,3 +8,4 @@ jupyterlite/rr-v86-kernel/labextension/
 jupyterlite/rr-v86-kernel/.yarn/
 jupyterlite/rr-v86-kernel/yarn.lock
 jupyterlite/.jupyterlite.doit.db
+ext/

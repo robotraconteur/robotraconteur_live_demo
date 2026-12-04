@@ -61,6 +61,17 @@ scripts/build_lite.sh       # kernel extension + JupyterLite site              -
 Serve `build/lite` (or `build/web/standalone.html`) from any static web server. No special headers (COOP/COEP) are
 needed.
 
+## Deploy
+
+[.github/workflows/pages.yml](.github/workflows/pages.yml) builds everything on GitHub Actions, runs the browser
+test with the site served from a subpath (as GitHub Pages serves a project site), and publishes `build/lite` to
+GitHub Pages. In the repository settings, set Pages → Source to "GitHub Actions". The Robot Raconteur and v86 source
+commits are pinned in the workflow; the Robot Raconteur wheel and OpenBLAS are cached between runs.
+
+JupyterLite keeps each visitor's copy of a notebook in browser storage, and that copy takes priority over the
+notebook shipped with the site. Visitors who opened an older version of the tutorial keep seeing it until they clear
+the site's data, so ship major tutorial changes under a new file name.
+
 ## Tests
 
 The tests run in a podman Playwright container that serves the site on the container's own loopback:
@@ -68,6 +79,7 @@ The tests run in a podman Playwright container that serves the site on the conta
 ```sh
 scripts/run_tests.sh tests/test_standalone.py chromium
 scripts/run_tests.sh tests/test_lite.py chromium
+SUBPATH=demo scripts/run_tests.sh tests/test_lite.py chromium   # site served under /demo/
 ```
 
 ## Status and measurements
@@ -131,3 +143,8 @@ Further numbers, measured in Chromium:
   imports can take tens of seconds.
 * One virtual machine is shared by all notebooks and terminals on the page. A kernel restart restores the snapshot, which also
   resets Reynard.
+
+## License
+
+Apache License 2.0, see [LICENSE](LICENSE). The site and the virtual machine image include third-party software
+under other licenses, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

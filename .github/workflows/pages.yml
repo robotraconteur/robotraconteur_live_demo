@@ -1,0 +1,98 @@
+# Build the whole sandbox (Robot Raconteur wheel, OpenBLAS, guest image, v86 snapshot, JupyterLite site) with
+# podman, run the browser test, and publish build/lite to GitHub Pages.
+name: Build and deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  # Sources built into the sandbox. Update these deliberately; the build caches are keyed on them.
+  RR_REPOSITORY: robotraconteur/robotraconteur
+  RR_COMMIT: 21618973c29f4504f5f3181dbb4590b4985a5a1a
+  V86_REPOSITORY: copy/v86
+  V86_COMMIT: 3d290f2fcdde31e41a70374fc87fc6ba19bc6849
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - uses: actions/checkout@v4
+
+      - name: Check out Robot Raconteur
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.RR_REPOSITORY }}
+          ref: ${{ env.RR_COMMIT }}
+          path: ext/robotraconteur
+
+      - name: Check out v86 (BIOS images and image tools)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.V86_REPOSITORY }}
+          ref: ${{ env.V86_COMMIT }}
+          path: ext/v86
+
+      - name: Restore the Robot Raconteur wheel
+        uses: actions/cache@v4
+        with:
+          path: build/wheels
+          key: rr-wheel-${{ env.RR_COMMIT }}-${{ hashFiles('image/build_rr_alpine_i386.sh', 'scripts/build_rr_wheel.sh') }}
+
+      - name: Restore OpenBLAS
+        uses: actions/cache@v4
+        with:
+          path: build/openblas
+          key: openblas-${{ hashFiles('image/build_openblas_i386.sh', 'scripts/build_openblas.sh') }}
+
+      - name: Build
+        env:
+          RR_SRC: ${{ github.workspace }}/ext/robotraconteur
+          V86_SRC: ${{ github.workspace }}/ext/v86
+        run: |
+          podman --version
+          scripts/build_all.sh
+
+      - name: Browser test (Chromium, site served from a subpath as on GitHub Pages)
+        env:
+          SUBPATH: ${{ github.event.repository.name }}
+        run: scripts/run_tests.sh tests/test_lite.py chromium
+
+      - name: Upload test screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-screenshot
+          path: build/test_lite.png
+          if-no-files-found: ignore
+
+      - name: Upload the site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/lite
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

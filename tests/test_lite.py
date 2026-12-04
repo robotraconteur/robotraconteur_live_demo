@@ -27,8 +27,18 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         pass
 
 
+# SUBPATH=name serves the site under /name/, as GitHub Pages does for a project site
+SUBPATH = os.environ.get("SUBPATH", "").strip("/")
+BASE = f"/{SUBPATH}/" if SUBPATH else "/"
+
+
 def serve():
-    handler = functools.partial(Handler, directory=LITE)
+    root = LITE
+    if SUBPATH:
+        import tempfile
+        root = tempfile.mkdtemp()
+        os.symlink(LITE, os.path.join(root, SUBPATH))
+    handler = functools.partial(Handler, directory=root)
     httpd = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), handler)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
 
@@ -87,7 +97,7 @@ def main():
         page.on("console", lambda m: print(f"[console] {m.text}")
                 if "rr-v86" in m.text or "rrsandbox" in m.text or m.type == "error" else None)
         t0 = time.time()
-        page.goto(f"http://127.0.0.1:{PORT}/lab/index.html?path=reynard_the_robot.ipynb")
+        page.goto(f"http://127.0.0.1:{PORT}{BASE}lab/index.html?path=reynard_the_robot.ipynb")
         page.wait_for_function(JS_KERNEL_IDLE, timeout=BOOT_TIMEOUT_MS, polling=1000)
         print(f"kernel idle in {time.time() - t0:.1f} s")
 

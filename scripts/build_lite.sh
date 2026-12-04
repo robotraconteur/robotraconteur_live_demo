@@ -26,4 +26,5 @@ podman run --rm -v "$ROOT":/work -w /work \
 '
 rm -rf "$ROOT/build/lite/sandbox"
 cp -r "$ROOT/build/web" "$ROOT/build/lite/sandbox"
+cp "$ROOT/LICENSE" "$ROOT/THIRD_PARTY_NOTICES.md" "$ROOT/build/lite/"
 echo "JupyterLite site built in $ROOT/build/lite"

@@ -1,0 +1,32 @@
+# Third-party software
+
+This repository is licensed under the Apache License 2.0 (see [LICENSE](LICENSE)). The built site redistributes
+the following third-party software under its own license.
+
+## In the web page
+
+| Component | License | Source |
+|---|---|---|
+| [v86](https://github.com/copy/v86) x86 emulator (`libv86.mjs`, `v86.wasm`) | BSD-2-Clause | npm `v86`, https://github.com/copy/v86 |
+| SeaBIOS and VGABIOS images (from v86) | LGPL-3.0 | https://www.seabios.org/, https://github.com/copy/v86/tree/master/bios |
+| [JupyterLite](https://github.com/jupyterlite/jupyterlite) and [JupyterLab](https://github.com/jupyterlab/jupyterlab) | BSD-3-Clause | https://github.com/jupyterlite/jupyterlite |
+| [jupyterlab-plotly](https://github.com/plotly/plotly.py) renderer, [plotly.js](https://github.com/plotly/plotly.js) | MIT | https://github.com/plotly/plotly.py |
+| [paper.js](http://paperjs.org/) | MIT | https://github.com/paperjs/paper.js |
+| Reynard the Robot artwork, and the Reynard GUI in `web/reynard/`, adapted from its `web_static/app.js` | Apache-2.0 | https://github.com/robotraconteur/reynard-the-robot |
+
+## In the virtual machine image
+
+The virtual machine is built from [Alpine Linux](https://alpinelinux.org/) 3.24 (i386) packages, including the
+Linux kernel (GPL-2.0), BusyBox (GPL-2.0), musl (MIT), bash (GPL-3.0), nano (GPL-3.0), Python and its libraries.
+The exact package list is in [image/Containerfile](image/Containerfile). The source code of every Alpine package,
+including the GPL components, is available from the Alpine Linux package repository at
+https://gitlab.alpinelinux.org/alpine/aports (branch `3.24-stable`) and https://dl-cdn.alpinelinux.org/alpine/v3.24/.
+
+The image also contains:
+
+| Component | License | Source |
+|---|---|---|
+| [Robot Raconteur](https://github.com/robotraconteur/robotraconteur) Python package, built from source by `scripts/build_rr_wheel.sh` (commit pinned in `.github/workflows/pages.yml`) | Apache-2.0 | https://github.com/robotraconteur/robotraconteur |
+| [OpenBLAS](https://github.com/OpenMathLib/OpenBLAS) 0.3.30, rebuilt for the emulated CPU by `scripts/build_openblas.sh` | BSD-3-Clause | https://github.com/OpenMathLib/OpenBLAS |
+| [reynard-the-robot](https://pypi.org/project/reynard-the-robot/) 0.4.0 | Apache-2.0 | https://github.com/robotraconteur/reynard-the-robot |
+| [plotly](https://pypi.org/project/plotly/) 7.2.0, narwhals, nbformat, python-socketio and other packages from PyPI | MIT / BSD | https://pypi.org/ |

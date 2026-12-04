@@ -20,7 +20,7 @@ RUN target=$(readlink -f /usr/lib/libopenblas.so.3) && test -f "$target" && \
 # Robot Raconteur wheel built by scripts/build_rr_wheel.sh, and pure Python dependencies of reynard-the-robot
 COPY wheels/ /tmp/wheels/
 RUN pip install --break-system-packages --no-cache-dir /tmp/wheels/*.whl && \
-    pip install --break-system-packages --no-cache-dir --no-deps reynard-the-robot drekar-launch-process && \
+    pip install --break-system-packages --no-cache-dir --no-deps reynard-the-robot==0.4.0 drekar-launch-process && \
     pip install --break-system-packages --no-cache-dir python-socketio importlib-resources && \
     pip install --break-system-packages --no-cache-dir plotly==7.2.0 && \
     pip install --break-system-packages --no-cache-dir --no-deps nbformat && \
