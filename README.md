@@ -10,6 +10,9 @@ The site has two front ends that share the same virtual machine image:
   output area (text, Plotly figures, images, `input()`), a Terminal tab and the Reynard panel. Meant for newcomers.
 * **JupyterLab** (`lab/index.html?path=reynard_the_robot.ipynb`, linked from the demo page): the tutorial notebook in
   JupyterLite, with a JupyterLab terminal and file browser.
+* **UR5e page** (`sandbox/ur5e.html`, [web/ur5e.html](web/ur5e.html), linked from the demo page): the same editor with
+  a simulated UR5e robot, vacuum gripper and overhead camera that use the Robot Raconteur **standard types**, shown in
+  a three.js 3D view. Its notebook is `lab/index.html?path=ur5e_robot.ipynb`. See [UR5e page](#ur5e-page).
 
 Python, Robot Raconteur and Reynard run in a small 32-bit Alpine Linux virtual machine, emulated by
 [v86](https://github.com/copy/v86) in WebAssembly. Inside the guest, threads work normally, so the regular RR Python
@@ -73,6 +76,13 @@ scripts/assemble_web.sh     # (again, to pick up web changes)
 scripts/build_lite.sh       # kernel extension + JupyterLite site              -> build/lite (sandbox assets in build/lite/sandbox)
 ```
 
+The UR5e page needs two more steps (also in `build_all.sh`):
+
+```sh
+scripts/build_ur5e_scene.sh            # UR5e cell glTF scene (tesseract, native x86_64)  -> build/ur5e_scene
+PROFILE=ur5e scripts/build_state.sh    # UR5e snapshot                                     -> build/web/images/rrsandbox-ur5e-state.bin.zst
+```
+
 `scripts/build_all.sh` runs all of these steps in order. The wheel and OpenBLAS steps are skipped if their outputs already exist.
 
 Serve `build/lite` from any static web server. The site root is the demo page: `build_lite.sh` serves
@@ -99,6 +109,9 @@ The tests run in a podman Playwright container that serves the site on the conta
 scripts/run_tests.sh tests/test_app.py chromium          # demo page at the root of build/lite
 scripts/run_tests.sh tests/test_standalone.py chromium
 scripts/run_tests.sh tests/test_lite.py chromium
+scripts/run_tests.sh tests/test_ur5e.py chromium         # UR5e page (ONLY=camera,gripper runs a subset)
+scripts/run_ur5e_native_test.sh                          # UR5e simulation without the emulator (fast)
+SITE_DIR=/work/build/web scripts/run_tests.sh tests/ur5e_panel_probe.py chromium   # 3D panel alone
 SUBPATH=demo scripts/run_tests.sh tests/test_lite.py chromium   # site served under /demo/
 ```
 
@@ -132,6 +145,53 @@ Further numbers, measured in Chromium:
 | Interrupt a `time.sleep` loop / a busy loop | ~6 s / ~1.6 s (KeyboardInterrupt traceback formatting) |
 | Cold boot without the snapshot | ~6 min |
 | Download | v86 2 MB, snapshot ~50 MB, guest files fetched lazily (110 MB in total, most never loaded) |
+
+## UR5e page
+
+The UR5e page shows the Robot Raconteur standard robotics types with a work cell modeled on
+[robotraconteur_training_sim](https://github.com/robotraconteur-contrib/robotraconteur_training_sim), but without
+Gazebo. It uses the same guest image as the Reynard page, restored from its own snapshot, in which
+[guest/ur5e_sandbox.py](guest/ur5e_sandbox.py) runs instead of Reynard. The ports, node names and service names match
+the training sim, so its example clients work with small changes:
+
+| Device | URL | Type |
+|---|---|---|
+| UR5e robot | `rr+tcp://localhost:52511?service=robot` | `com.robotraconteur.robotics.robot.Robot` |
+| Vacuum gripper | `rr+tcp://localhost:52521?service=gripper` | `com.robotraconteur.robotics.tool.Tool` |
+| Overhead camera | `rr+tcp://localhost:59823?service=camera` | `com.robotraconteur.imaging.Camera` |
+
+```
+ur5e.html (demo page: web/app/app.js with <body data-relay="ur5e" ...>)
+ ├─ UR5e panel iframe (web/ur5e/): three.js view, blocks, jog/teach controls, camera rendering
+ │      BroadcastChannel "rrsandbox-ur5e"  ◄──►  startUr5eBroadcastRelay() in bridge.js
+ └─ v86 guest, snapshot rrsandbox-ur5e-state.bin.zst
+     ur5e_sandbox.py (one process, three Robot Raconteur nodes sharing the simulated world)
+        robot   :52511  SimUR5e, a robotraconteur_abstract_robot AbstractRobot subclass
+        gripper :52521  vacuum gripper: close() picks the block touching the suction cup
+        camera  :59823  capture_frame / capture_frame_compressed / streaming pipes
+        relay   :29220  JSON lines: robot state and blocks to the page, camera requests, jog/gripper buttons
+```
+
+* **Robot driver.** `SimUR5e` implements the abstract robot's feedback and command hooks; the base class provides
+  jog, trajectory and position-command modes, the state wires and the trajectory generator. The joints move toward the
+  command at up to the joint velocity limits. The driver loop runs at 20 Hz (`UR5E_UPDATE_PERIOD`), slower than a real
+  driver, because of the emulated CPU. The robot info is [guest/ur5e/ur5e_robot_info.yml](guest/ur5e/ur5e_robot_info.yml);
+  its kinematic chain is checked against the UR5e URDF by `build_ur5e_scene.sh`.
+* **Camera.** The browser renders the camera images. The guest's camera service asks the page for a frame over the
+  relay; the panel renders the scene from the camera's frame with a second WebGL renderer and returns a JPEG.
+  `capture_frame()` decodes it with Pillow (encoding `rgb888`; `ImageUtil.image_to_array` returns it in OpenCV's BGR
+  order). The intrinsics come from the field of view in [guest/ur5e/cell.json](guest/ur5e/cell.json), which also
+  holds the camera pose, the gripper TCP and the blocks. The 3D panel must be open to capture images.
+* **3D view.** [web/ur5e/tesseract_viewer.js](web/ur5e/tesseract_viewer.js) is derived from the
+  [tesseract three.js viewer](https://github.com/johnwason/tesseract_visualization_threejs). The scene is a glTF made
+  by `tesseract_robotics_viewer` from the UR5e URDF of
+  [Universal_Robots_ROS2_Description](https://github.com/UniversalRobots/Universal_Robots_ROS2_Description) plus the
+  table, camera post and gripper in [tools/ur5e_scene/](tools/ur5e_scene/). The page sets the joint angles directly
+  and interpolates between the state messages (about 15 per second).
+* **Jog/teach panel.** Holding a jog button switches the robot from halt to jog mode and calls the driver's
+  `jog_joint`. The panel also turns the gripper on and off, halts, enables/disables, and resets the scene.
+* **JupyterLab.** The "Python (Robot Raconteur UR5e sandbox)" kernel uses the UR5e snapshot and opens the UR5e panel.
+  Each profile has its own virtual machine, so opening both notebooks in one JupyterLab tab runs two machines.
 
 ## Known issues and notes
 
