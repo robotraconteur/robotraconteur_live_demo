@@ -17,6 +17,9 @@ the following third-party software under its own license.
 | [xterm.js](https://github.com/xtermjs/xterm.js) and its fit addon (demo page terminal) | MIT | npm `@xterm/xterm`, `@xterm/addon-fit` |
 | [plotly.js](https://github.com/plotly/plotly.js) (`plotly.js-dist-min`, demo page) | MIT | https://github.com/plotly/plotly.js |
 | Reynard the Robot artwork, and the Reynard GUI in `web/reynard/`, adapted from its `web_static/app.js` | Apache-2.0 | https://github.com/robotraconteur/reynard-the-robot |
+| [three.js](https://threejs.org/) r153 (UR5e page), vendored by the tesseract three.js viewer | MIT | https://github.com/mrdoob/three.js |
+| Tesseract three.js viewer: `web/ur5e/tesseract_viewer.js` is derived from its `resources/static/app.js` | Apache-2.0 | https://github.com/johnwason/tesseract_visualization_threejs |
+| UR5e meshes in the UR5e scene (`ur5e/ur5e_scene.glb`), converted by `scripts/build_ur5e_scene.sh` from Universal_Robots_ROS2_Description | BSD-3-Clause | https://github.com/UniversalRobots/Universal_Robots_ROS2_Description |
 
 ## In the virtual machine image
 
@@ -34,3 +37,6 @@ The image also contains:
 | [OpenBLAS](https://github.com/OpenMathLib/OpenBLAS) 0.3.30, rebuilt for the emulated CPU by `scripts/build_openblas.sh` | BSD-3-Clause | https://github.com/OpenMathLib/OpenBLAS |
 | [reynard-the-robot](https://pypi.org/project/reynard-the-robot/) 0.4.0 | Apache-2.0 | https://github.com/robotraconteur/reynard-the-robot |
 | [plotly](https://pypi.org/project/plotly/) 7.2.0, narwhals, nbformat, python-socketio and other packages from PyPI | MIT / BSD | https://pypi.org/ |
+| [robotraconteur-abstract-robot](https://pypi.org/project/robotraconteur-abstract-robot/) 0.2.4 (UR5e driver base class) | Apache-2.0 | https://github.com/robotraconteur/robotraconteur_abstract_robot_python |
+| [RobotRaconteurCompanion](https://pypi.org/project/RobotRaconteurCompanion/) 0.4.1 (standard types and utilities) | Apache-2.0 | https://github.com/robotraconteur/robotraconteur_companion_python |
+| [general-robotics-toolbox](https://pypi.org/project/general-robotics-toolbox/) 0.7.3 | BSD-3-Clause | https://github.com/rpiRobotics/rpi_general_robotics_toolbox_py |
