@@ -51,7 +51,6 @@ RUN chmod +x /opt/rrsandbox/init.d/* && cp /opt/rrsandbox/init.d/* /etc/init.d/ 
 RUN for i in devfs dmesg mdev hwdrivers; do rc-update add $i sysinit; done && \
     for i in hwclock modules sysctl hostname syslog bootmisc networking; do rc-update add $i boot; done && \
     rc-update add reynard-sandbox default && rc-update add rr-kernel default && rc-update add rr-terminal default && \
-
     rc-update add killprocs shutdown
 
 # Trim files that are never used in the sandbox: test suites, type stubs, headers, docs, pip caches
