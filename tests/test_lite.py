@@ -76,12 +76,29 @@ def main():
         page.wait_for_function(JS_ALL_EXECUTED, timeout=10 * 60 * 1000, polling=1000)
         print(f"all cells executed in {time.time() - t:.1f} s")
 
-        outputs = page.locator(".jp-Notebook .jp-OutputArea").all_inner_texts()
-        text = "\n".join(outputs)
+        # Read outputs from the notebook model (the DOM may be virtualized or not laid out in every browser)
+        model_outputs = page.evaluate("""() => {
+            const w = """ + JS_NOTEBOOK + """;
+            const res = [];
+            for (const cell of w.content.model.cells) {
+                if (cell.type !== 'code') continue;
+                for (let i = 0; i < cell.outputs.length; i++) {
+                    const o = cell.outputs.get(i).toJSON();
+                    if (o.output_type === 'stream') res.push(Array.isArray(o.text) ? o.text.join('') : o.text);
+                    else if (o.output_type === 'error') res.push('Error: ' + o.ename + ': ' + o.evalue);
+                    else if (o.data && o.data['text/plain']) res.push(String(o.data['text/plain']));
+                    if (o.data && o.data['image/png']) res.push('<image/png>');
+                }
+            }
+            return res;
+        }""")
+        dom_text = "\n".join(page.locator(".jp-Notebook .jp-OutputArea").all_inner_texts())
+        print(f"DOM output text length: {len(dom_text)}")
+        text = "\n".join(model_outputs)
         print(text)
         assert "Error" not in text and "Traceback" not in text, text
         assert "0.1" in text and "-0.2" in text, text
-        assert page.locator(".jp-Notebook .jp-OutputArea img").count() >= 1, "no matplotlib figure"
+        assert "<image/png>" in text, "no matplotlib figure"
 
         expect(reynard.locator("#reynard-output")).to_contain_text("Hello from Jupyter in the browser!",
                                                                     timeout=30000)

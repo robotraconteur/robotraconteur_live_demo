@@ -66,7 +66,7 @@ scripts/run_tests.sh tests/test_lite.py chromium
 
 ## Status and measurements
 
-The automated tests pass in **Chromium, Firefox and WebKit** for the standalone page, and in Chromium for JupyterLite
+The automated tests pass in **Chromium, Firefox and WebKit**, both for the standalone page and for JupyterLite
 (tutorial notebook, Reynard panel events, file sync, kernel restart). All numbers below come from a local static server.
 
 | | Chromium | Firefox | WebKit |
@@ -74,14 +74,14 @@ The automated tests pass in **Chromium, Firefox and WebKit** for the standalone 
 | Snapshot restore to kernel ready (standalone) | 1.3 s | 2.1 s | 3.7 s |
 | `RRN.ConnectService` to Reynard | 1.6–1.9 s | 1.0 s | 1.3 s |
 | Simple property read (`c.robot_position`) | 60–76 ms | 46 ms | 39 ms |
+| JupyterLite page load to idle kernel | 4.1 s | 5.6 s | 8.2 s |
+| Tutorial notebook, all cells | 44 s | 45 s | 44 s |
+| Kernel restart (restores the snapshot) | 2.0 s | 3.1 s | 4.4 s |
 
 Further numbers, measured in Chromium:
 
 | | |
 |---|---|
-| JupyterLite page load to idle kernel | 4.2 s |
-| Tutorial notebook, all cells, including the matplotlib figure | ~40 s |
-| Kernel restart (restores the snapshot) | 2.0 s |
 | Kernel channel round trip (ping) | 10–40 ms |
 | Trivial cell (`1`) | 0.3–0.7 s (IPython overhead: emulated CPython runs ~50–100× slower than native) |
 | Interrupt a `time.sleep` loop / a busy loop | ~6 s / ~1.6 s (KeyboardInterrupt traceback formatting) |
