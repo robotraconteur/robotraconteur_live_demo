@@ -7,7 +7,8 @@ ENV KERNEL=virt
 RUN apk add --no-cache openrc alpine-base agetty alpine-conf linux-$KERNEL linux-firmware-none \
     python3 py3-numpy py3-pip py3-aiohttp py3-requests py3-blinker py3-matplotlib py3-matplotlib-inline \
     ipython libstdc++ libgcc openssl bash nano less \
-    py3-fastjsonschema py3-jsonschema py3-jupyter_core
+    py3-fastjsonschema py3-jsonschema py3-jupyter_core \
+    py3-yaml py3-scipy py3-pillow
 
 # Replace Alpine's OpenBLAS: its generic routines use SSSE3 (palignr), which v86 does not emulate (SIGILL).
 # libopenblas-v86.so is built for TARGET=PRESCOTT (SSE3) by scripts/build_openblas.sh
@@ -24,8 +25,11 @@ RUN pip install --break-system-packages --no-cache-dir /tmp/wheels/*.whl && \
     pip install --break-system-packages --no-cache-dir python-socketio importlib-resources && \
     pip install --break-system-packages --no-cache-dir plotly==7.2.0 && \
     pip install --break-system-packages --no-cache-dir --no-deps nbformat && \
+    pip install --break-system-packages --no-cache-dir --no-deps robotraconteurcompanion==0.4.1 \
+        robotraconteur-abstract-robot==0.2.4 general-robotics-toolbox==0.7.3 && \
     rm -rf /tmp/wheels && \
-    python3 -c "import RobotRaconteur, reynard_the_robot, IPython, plotly.graph_objects, nbformat; print('imports ok')"
+    python3 -c "import RobotRaconteur, reynard_the_robot, IPython, plotly.graph_objects, nbformat; print('imports ok')" && \
+    python3 -c "import RobotRaconteurCompanion, robotraconteur_abstract_robot, general_robotics_toolbox, scipy.interpolate, PIL.Image; print('ur5e imports ok')"
 
 # Serial console with autologin on ttyS0 (debugging); no password
 RUN sed -i 's/getty 38400 tty1/agetty --autologin root tty1 linux/' /etc/inittab && \
@@ -43,9 +47,11 @@ RUN chmod +x /opt/rrsandbox/init.d/* && cp /opt/rrsandbox/init.d/* /etc/init.d/ 
     mkdir -p /root/work
 
 # https://wiki.alpinelinux.org/wiki/Alpine_Linux_in_a_chroot#Preparing_init_services
+# ur5e-sandbox is not in a runlevel: the UR5e snapshot build (tools/build_state.mjs) starts it instead of Reynard
 RUN for i in devfs dmesg mdev hwdrivers; do rc-update add $i sysinit; done && \
     for i in hwclock modules sysctl hostname syslog bootmisc networking; do rc-update add $i boot; done && \
     rc-update add reynard-sandbox default && rc-update add rr-kernel default && rc-update add rr-terminal default && \
+
     rc-update add killprocs shutdown
 
 # Trim files that are never used in the sandbox: test suites, type stubs, headers, docs, pip caches

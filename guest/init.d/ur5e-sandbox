@@ -1,0 +1,13 @@
+#!/sbin/openrc-run
+description="Simulated UR5e, vacuum gripper and camera (Robot Raconteur standard types)"
+command="/usr/bin/python3"
+command_args="/opt/rrsandbox/ur5e_sandbox.py"
+supervisor=supervise-daemon
+respawn_delay=1
+respawn_max=0
+directory="/root"
+output_log="/var/log/ur5e-sandbox.log"
+error_log="/var/log/ur5e-sandbox.log"
+depend() {
+    need networking
+}
