@@ -108,7 +108,7 @@ jobs:
           name: test-screenshots
           path: |
             build/test_app.png
-            build/test_lite.png
+            build/test_lite*.png
             build/test-output/*.png
           if-no-files-found: ignore
 

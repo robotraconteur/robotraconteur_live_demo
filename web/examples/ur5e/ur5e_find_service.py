@@ -7,11 +7,22 @@
 
 from RobotRaconteur.Client import *
 
+
+def find(service_type):
+    # Discovery asks each node for its services with a short timeout. The emulated CPU is slow, so try again if
+    # nothing answered in time.
+    for attempt in range(3):
+        results = RRN.FindServiceByType(service_type, ["rr+local", "rr+tcp"])
+        if results:
+            return results
+    return []
+
+
 for service_type in ["com.robotraconteur.robotics.robot.Robot",
                      "com.robotraconteur.robotics.tool.Tool",
                      "com.robotraconteur.imaging.Camera"]:
     print(f"Searching for {service_type}...")
-    results = RRN.FindServiceByType(service_type, ["rr+local", "rr+tcp"])
+    results = find(service_type)
     for info in results:
         print(f"  {info.Name} on node {info.NodeName}")
         # Standard drivers announce attributes such as the device name
@@ -22,7 +33,7 @@ for service_type in ["com.robotraconteur.robotics.robot.Robot",
         print("  none found")
 
 # Connect to the first robot found and print its model
-robots = RRN.FindServiceByType("com.robotraconteur.robotics.robot.Robot", ["rr+local", "rr+tcp"])
+robots = find("com.robotraconteur.robotics.robot.Robot")
 c = RRN.ConnectService(robots[0].ConnectionURL)
 print()
 print("Connected to:", c.robot_info.device_info.model.name)

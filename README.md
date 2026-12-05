@@ -110,6 +110,7 @@ scripts/run_tests.sh tests/test_app.py chromium          # demo page at the root
 scripts/run_tests.sh tests/test_standalone.py chromium
 scripts/run_tests.sh tests/test_lite.py chromium
 scripts/run_tests.sh tests/test_ur5e.py chromium         # UR5e page (ONLY=camera,gripper runs a subset)
+HEADED=1 scripts/run_tests.sh tests/test_ur5e.py firefox  # Firefox needs a (virtual) display for WebGL
 scripts/run_ur5e_native_test.sh                          # UR5e simulation without the emulator (fast)
 SITE_DIR=/work/build/web scripts/run_tests.sh tests/ur5e_panel_probe.py chromium   # 3D panel alone
 SUBPATH=demo scripts/run_tests.sh tests/test_lite.py chromium   # site served under /demo/
@@ -192,6 +193,19 @@ ur5e.html (demo page: web/app/app.js with <body data-relay="ur5e" ...>)
   `jog_joint`. The panel also turns the gripper on and off, halts, enables/disables, and resets the scene.
 * **JupyterLab.** The "Python (Robot Raconteur UR5e sandbox)" kernel uses the UR5e snapshot and opens the UR5e panel.
   Each profile has its own virtual machine, so opening both notebooks in one JupyterLab tab runs two machines.
+
+Measurements for the UR5e page (headless Chromium, and Firefox on a virtual X display, in the podman test container, `tests/test_ur5e.py` and
+`tests/test_lite.py`; each example's time includes its own robot motion):
+
+| | Chromium | Firefox |
+|---|---|---|
+| Demo page: load to ready (UR5e snapshot, 61 MB compressed) | 3–4 s | 3–5 s |
+| Tutorial example (connect, robot info, state, a short jog) | 18 s | 15–16 s |
+| Camera example (`capture_frame` 640x480 + compressed capture + display) | 11–12 s | 8 s |
+| Camera streaming example (`start_streaming`, 3 frames received) | 17–18 s | 18 s |
+| Pick and place with the camera (two picks, two captures) | 50 s | 113 s |
+| Restart (restores the snapshot) | 3.2 s | 2.0 s |
+| JupyterLite: UR5e notebook page load to idle kernel / all cells | 6.4 s / 50 s | |
 
 ## Known issues and notes
 
