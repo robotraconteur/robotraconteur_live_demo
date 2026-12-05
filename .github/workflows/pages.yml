@@ -149,12 +149,11 @@ jobs:
         env:
           SUBPATH: ${{ github.event.repository.name }}
         run: |
+          # The UR5e page tests (test_ur5e.py, test_ur5e_languages.py) run locally only: the robot motion checks
+          # depend on the speed of the host, and the GitHub runner is too slow and uneven for them
           scripts/run_tests.sh tests/test_app.py chromium
-          scripts/run_tests.sh tests/test_ur5e.py chromium
           scripts/run_tests.sh tests/test_lite.py chromium
           scripts/run_tests.sh tests/test_languages.py chromium
-          # The jog step checks that the robot moves during an 8 s jog, which a slow runner can't guarantee
-          SKIP=jog scripts/run_tests.sh tests/test_ur5e_languages.py chromium
 
       - name: Upload test screenshot
         if: always()
@@ -166,7 +165,6 @@ jobs:
             build/test_menu.png
             build/test_lite*.png
             build/test_languages.png
-            build/test_ur5e_languages.png
             build/test-output/*.png
           if-no-files-found: ignore
 

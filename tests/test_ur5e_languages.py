@@ -9,8 +9,8 @@ test container:
     ONLY=lua,octave scripts/run_tests.sh tests/test_ur5e_languages.py chromium
     SKIP=jog scripts/run_tests.sh tests/test_ur5e_languages.py chromium
 
-SKIP leaves out steps by name. CI leaves out "jog": it checks that the panel shows the base joint moving while the
-jog example runs, which depends on the speed of the host (a slow GitHub runner barely moves it in the 8 s jog).
+SKIP leaves out steps by name ("jog": the jog example, stopped part way with Stop). This test is not run in CI: the
+robot motion checks depend on the speed of the host.
 
 SITE_DIR selects the directory to serve (default build/lite); SUBPATH=name serves it under /name/.
 """

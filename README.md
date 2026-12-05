@@ -96,9 +96,10 @@ headers (COOP/COEP) are needed.
 ## Deploy
 
 [.github/workflows/pages.yml](.github/workflows/pages.yml) builds everything on GitHub Actions, runs the browser
-test with the site served from a subpath (as GitHub Pages serves a project site), and publishes `build/lite` to
+tests with the site served from a subpath (as GitHub Pages serves a project site), and publishes `build/lite` to
 GitHub Pages. In the repository settings, set Pages → Source to "GitHub Actions". Pushes to other branches run the same build and tests
-without publishing. The Robot Raconteur and v86 source
+without publishing. The UR5e page tests (`tests/test_ur5e.py`, `tests/test_ur5e_languages.py`) are not run in CI,
+because their robot motion checks depend on the speed of the host; run them locally before merging. The Robot Raconteur and v86 source
 commits are pinned in the workflow; the Robot Raconteur wheel and OpenBLAS are cached between runs.
 
 JupyterLite keeps each visitor's copy of a notebook in browser storage, and that copy takes priority over the
