@@ -1,6 +1,10 @@
 // Robot Raconteur events and callbacks in TypeScript
 // ==================================================
 //
+// Note: starting Node.js takes 10 to 60 seconds in this demo. The wait is caused by the
+// browser setup (a whole Linux virtual machine with an emulated CPU), not by
+// Node.js or Robot Raconteur: on a normal computer this program starts in about a second.
+//
 // Robot Raconteur services can send events to clients. Reynard sends the
 // "new_message" event when someone types in the Talk box of the Reynard panel.
 //

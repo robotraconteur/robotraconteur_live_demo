@@ -1,6 +1,10 @@
 % Reynard the Robot with Robot Raconteur in GNU Octave
 % ====================================================
 %
+% Note: starting Octave takes 10 to 60 seconds in this demo. The wait is caused by the
+% browser setup (a whole Linux virtual machine with an emulated CPU), not by
+% Octave or Robot Raconteur: on a normal computer this program starts in about a second.
+%
 % This Octave program runs inside a small Linux virtual machine in your browser.
 % Nothing is installed on your computer and no server runs your code.
 % Click "Run" (or press Ctrl+Enter) to run the whole file. Edit it and run it again!
