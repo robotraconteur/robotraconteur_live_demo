@@ -139,8 +139,9 @@ _cam = RRN.ConnectService('rr+tcp://localhost:59823?service=camera')
 _mode = RRN.GetConstants("com.robotraconteur.robotics.robot", _r)["RobotCommandMode"]
 _rox = RobotUtil(client_obj=_r).robot_info_to_rox_robot(_r.robot_info, 0)
 _geom = GeometryUtil(client_obj=_r)
-_T = _geom.pose_to_rox_transform(_r.robot_state.PeekInValue()[0].kin_chain_tcp[0])
 _q = _r.robot_state.PeekInValue()[0].joint_position
+_T = rox.fwdkin(_rox, _q)
+print(_r.robot_state.PeekInValue()[0].kin_chain_tcp[0]["position"])
 print(len(ur_invkin(_rox, _T, _q)), "IK solutions")
 _r.command_mode = _mode["halt"]
 _r.command_mode = _mode["jog"]

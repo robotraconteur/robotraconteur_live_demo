@@ -8,6 +8,6 @@ podman run --rm -v "$ROOT":/work:ro -v "$ROOT/build/pip-cache":/pip-cache -e PIP
     -e PYTHONUNBUFFERED=1 docker.io/library/python:3.12-slim sh -c '
     set -e
     pip install -q --root-user-action=ignore robotraconteur robotraconteurcompanion robotraconteur-abstract-robot \
-        general-robotics-toolbox scipy pillow pyyaml 2>&1 | grep -v notice || true
+        general-robotics-toolbox scipy pillow pyyaml ipython 2>&1 | grep -v notice || true
     python3 /work/tests/ur5e_native_test.py
 '

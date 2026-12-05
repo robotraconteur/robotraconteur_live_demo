@@ -14,7 +14,6 @@
 # Robot Raconteur performance.
 
 from RobotRaconteur.Client import *
-from RobotRaconteurCompanion.Util.GeometryUtil import GeometryUtil
 import numpy as np
 import time
 
@@ -52,14 +51,14 @@ c.jog_freespace(home + np.deg2rad([30, 15, -20, 0, 0, 0]), np.ones(6), True)
 c.jog_freespace(home + np.deg2rad([-30, 0, 0, 30, 0, 90]), np.ones(6), True)
 c.jog_freespace(home, np.ones(6), True)
 
-# The state also has the pose of the robot flange (tool0), relative to the
-# robot base. GeometryUtil (from the RobotRaconteurCompanion package) converts
-# the Pose to a transform with a rotation matrix R and a position p in meters.
+# The state also has the pose of the robot flange (tool0) relative to the
+# robot base: one com.robotraconteur.geometry.Pose per kinematic chain, with
+# a position (x, y, z in meters) and an orientation quaternion (w, x, y, z).
 state = c.robot_state.PeekInValue()[0]
-geom = GeometryUtil(client_obj=c)
-T = geom.pose_to_rox_transform(state.kin_chain_tcp[0])
-print("Flange position (m):", np.round(T.p, 3))
-print("Flange z axis (tool direction):", np.round(T.R[:, 2], 3))
+pose = state.kin_chain_tcp[0]
+p, q = pose["position"], pose["orientation"]
+print(f"Flange position (m): x={p['x']:.3f} y={p['y']:.3f} z={p['z']:.3f}")
+print(f"Flange orientation: w={q['w']:.3f} x={q['x']:.3f} y={q['y']:.3f} z={q['z']:.3f}")
 
 # Back to halt
 c.command_mode = mode["halt"]

@@ -183,6 +183,34 @@ def main():
         assert n >= 1
         print("relay events seen:", sorted(set(events)))
         assert "state" in events and "blocks" in events
+        print("service checks OK")
+
+        # Run the example programs (and the snapshot warm-up code) as scripts against the native service
+        import glob
+        import re
+        import subprocess as sp
+        examples = sorted(glob.glob(os.path.join(HERE, "..", "web", "examples", "ur5e", "*.py")))
+        mjs = open(os.path.join(HERE, "..", "tools", "build_state.mjs")).read()
+        warm = re.search(r"// The UR5e examples.*?await run\(`(.*?)`\);", mjs, re.S).group(1)
+        warm_file = "/tmp/ur5e_warmup.py"
+        open(warm_file, "w").write("from RobotRaconteur.Client import *\n" + warm)
+        failed = []
+        for path in examples + [warm_file]:
+            name = os.path.basename(path)
+            if name == "ur5e_pick_place.py" or name == "ur5e_gripper.py":
+                # These move blocks: start from a clean scene
+                reset = socket.create_connection(("127.0.0.1", 29220))
+                reset.sendall(b'{"event": "reset_scene"}\n')
+                time.sleep(0.5)
+                reset.close()
+            t0 = time.time()
+            r = sp.run([sys.executable, path], capture_output=True, text=True, timeout=300)
+            print(f"--- {name}: exit {r.returncode} in {time.time() - t0:.1f} s")
+            print("\n".join(r.stdout.splitlines()[-8:]))
+            if r.returncode != 0:
+                print(r.stderr[-3000:])
+                failed.append(name)
+        assert not failed, failed
         print("ALL OK")
     finally:
         stop.set()
