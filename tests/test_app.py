@@ -96,7 +96,8 @@ def main():
         page.check("#intro-hide")
         page.click("#intro-ok")
         expect(intro).to_be_hidden()
-        assert page.evaluate("() => localStorage.getItem('rrdemo:intro-hidden')") == "1"
+        # Saved by the dialog's "close" event, which the browser fires a moment after the dialog hides
+        page.wait_for_function("() => localStorage.getItem('rrdemo:intro-hidden') === '1'", timeout=10000)
         page.wait_for_function("() => document.getElementById('status').dataset.state === 'ready'",
                                timeout=BOOT_TIMEOUT_MS)
         print(f"sandbox ready in {time.time() - t0:.1f} s ({page.locator('#status').inner_text()})")
