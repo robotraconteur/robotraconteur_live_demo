@@ -1,7 +1,7 @@
 """Make the screenshots of the site root menu (jupyterlite/home/screenshots/) from the built site (build/lite).
 
-Each page runs something first so the screenshot shows results: the Reynard tutorial example, the UR5e pick and place
-example, and all cells of each notebook. Runs in the podman test container:
+Each page is shown in its initial state, as a visitor first sees it: the sandbox ready, the robot panel connected and
+nothing run yet. Runs in the podman test container:
 
     scripts/run_tests.sh tests/make_screenshots.py chromium
 
@@ -41,20 +41,14 @@ JS_NOTEBOOK = """(() => {
 })()"""
 
 
-def demo_page(page, url, example, wait_panel):
+def demo_page(page, url, wait_panel):
     page.goto(url)
     page.wait_for_function("() => document.getElementById('status').dataset.state === 'ready'", timeout=15 * 60000)
     wait_panel(page)
-    page.select_option("#file", example)
-    page.wait_for_function(f"() => window.app.editor.getModel().uri.path.endsWith('/{example}')")
-    page.click("#run")
-    page.wait_for_function("() => window.app.running", timeout=10000)
-    page.wait_for_function("() => !window.app.running", timeout=10 * 60000)
-    assert page.locator("#status").get_attribute("data-state") == "done", page.locator("#output").inner_text()
-    page.wait_for_timeout(1500)
+    page.wait_for_timeout(2000)
 
 
-def lab_page(page, url, kernel, panel_src, panel_ready, focus):
+def lab_page(page, url, kernel, panel_src, panel_ready):
     page.goto(url)
     page.wait_for_function("""(name) => {
         if (!window.jupyterapp) return false;
@@ -64,20 +58,6 @@ def lab_page(page, url, kernel, panel_src, panel_ready, focus):
     }""", arg=kernel, timeout=15 * 60000, polling=1000)
     expect(page.frame_locator(f"iframe[src*='{panel_src}']").locator("#sandbox-status")).to_have_text(
         panel_ready, timeout=120000)
-    page.evaluate("() => { const w = " + JS_NOTEBOOK + "; window.jupyterapp.shell.activateById(w.id); }")
-    page.evaluate("() => window.jupyterapp.commands.execute('notebook:run-all-cells')")
-    page.wait_for_function("""() => {
-        const prompts = [...document.querySelectorAll('.jp-Notebook .jp-CodeCell .jp-InputPrompt')]
-            .map(p => p.textContent.trim());
-        return prompts.length > 0 && prompts.every(p => /^\\[\\d+\\]:$/.test(p));
-    }""", timeout=10 * 60000, polling=1000)
-    # Show the cell with a figure
-    page.evaluate("""async (text) => {
-        const w = """ + JS_NOTEBOOK + """;
-        const i = w.content.widgets.findIndex(c => c.model.type === 'code' && c.model.sharedModel.source.includes(text));
-        w.content.activeCellIndex = i;
-        await w.content.scrollToItem(i, 'start');
-    }""", focus)
     page.wait_for_timeout(3000)
 
 
@@ -91,15 +71,12 @@ def reynard_panel_ready(page):
 
 
 SHOTS = {
-    "reynard_demo": lambda page, base: demo_page(page, base + "sandbox/index.html", "reynard_tutorial.py",
-                                                 reynard_panel_ready),
-    "ur5e_demo": lambda page, base: demo_page(page, base + "sandbox/ur5e.html", "ur5e_pick_place.py",
-                                              ur5e_panel_ready),
+    "reynard_demo": lambda page, base: demo_page(page, base + "sandbox/index.html", reynard_panel_ready),
+    "ur5e_demo": lambda page, base: demo_page(page, base + "sandbox/ur5e.html", ur5e_panel_ready),
     "reynard_lab": lambda page, base: lab_page(page, base + "lab/index.html?path=reynard_the_robot.ipynb",
-                                               "python-rr-v86", "reynard", "Connected to robot sandbox",
-                                               "go.Figure"),
+                                               "python-rr-v86", "reynard", "Connected to robot sandbox"),
     "ur5e_lab": lambda page, base: lab_page(page, base + "lab/index.html?path=ur5e_robot.ipynb",
-                                            "python-rr-v86-ur5e", "ur5e/index.html", "Connected", "go.Image"),
+                                            "python-rr-v86-ur5e", "ur5e/index.html", "Connected"),
 }
 
 
