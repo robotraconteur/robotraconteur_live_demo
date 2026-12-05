@@ -84,10 +84,16 @@ log("terminal server port open");
 let ur5eRelay = null;
 if (PROFILE === "ur5e") {
     emulator.serial0_send("rc-service reynard-sandbox stop; rc-service ur5e-sandbox start\n");
+    // Show the service log on the console while it starts (diagnostics)
+    const logTimer = setInterval(() => {
+        emulator.serial0_send("tail -n 5 /var/log/ur5e-sandbox.log; rc-service ur5e-sandbox status\n");
+        log("ur5e console:\n" + serial.slice(-1500));
+    }, 60000);
     for (const port of [29220, 52511, 52521, 59823]) {
         await waitPort(port, 30 * 60 * 1000);
         log(`ur5e port ${port} open`);
     }
+    clearInterval(logTimer);
     // Play the browser: answer camera requests
     ur5eRelay = await JsonLineConnection.open(emulator.network_adapter, 29220);
     ur5eRelay.onMessage((m) => {
