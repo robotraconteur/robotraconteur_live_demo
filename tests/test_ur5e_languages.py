@@ -89,7 +89,7 @@ def main():
                 t = time.time()
                 page.click("#run")
                 expect(page.locator("#output")).to_contain_text("base joint", timeout=300000)
-                frame.wait_for_function("() => Math.abs(window.ur5ePanel.q[0]) > 0.1", timeout=60000)
+                frame.wait_for_function("() => window.ur5ePanel.state && Math.abs(window.ur5ePanel.state.q[0]) > 0.1", timeout=60000)
                 page.click("#stop")
                 page.wait_for_function("() => !window.app.running", timeout=60000)
                 out = page.locator("#output").inner_text()

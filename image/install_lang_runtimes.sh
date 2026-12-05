@@ -29,6 +29,15 @@ fi
 if [ -d "$B/lang_modules/node/node_modules" ] && command -v node >/dev/null; then
     rm -rf /opt/rrsandbox/node && mkdir -p /opt/rrsandbox/node
     cp -r "$B/lang_modules/node/node_modules" /opt/rrsandbox/node/
+    # The client gives up after 15 s: the TCP transport closes a connection without a message from the server, and
+    # a request fails without a reply. The emulated machine can stall longer than that on a slow host, so allow
+    # 2 minutes and 1 minute (the heartbeat still runs every 5 s)
+    TCPJS=/opt/rrsandbox/node/node_modules/robotraconteur-node/dist/transports/TcpTransport.js
+    NODEJS=/opt/rrsandbox/node/node_modules/robotraconteur/dist/Node.js
+    sed -i 's/defaultReceiveTimeout = 15000;/defaultReceiveTimeout = 120000;/' "$TCPJS"
+    sed -i 's/this.requestTimeout = 15000;/this.requestTimeout = 60000;/' "$NODEJS"
+    grep -q 'defaultReceiveTimeout = 120000;' "$TCPJS" && grep -q 'this.requestTimeout = 60000;' "$NODEJS" || {
+        echo "TypeScript client timeouts not patched" >&2; exit 1; }
     # The pre-started Node.js process of guest/rr_lang_runner.py (resolves the packages from its own folder)
     cp "$(dirname "$0")/node_prestart.mjs" /opt/rrsandbox/node/
     # ES module imports ignore NODE_PATH; they look in node_modules of the program's folder and its parents, so
