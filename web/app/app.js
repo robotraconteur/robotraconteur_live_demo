@@ -672,7 +672,11 @@ document.addEventListener("keydown", (e) => {
 });
 
 // Show the JupyterLab link only when the site includes JupyterLab
-fetch(ui.jupyter.href, { method: "HEAD" }).then((r) => { ui.jupyter.hidden = !r.ok; }).catch(() => {});
+// The JupyterLab and "All demos" links only exist in the JupyterLite site (build/lite), not in build/web
+fetch(ui.jupyter.href, { method: "HEAD" }).then((r) => {
+    ui.jupyter.hidden = !r.ok;
+    $("home").hidden = !r.ok;
+}).catch(() => {});
 
 // For tests and debugging
 window.app = { editor, monaco, run, stop, restart, openFile, selectTab, get kernel() { return kernel; },

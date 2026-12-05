@@ -1,4 +1,5 @@
-"""End-to-end test of the demo page (site root of build/lite, or build/web/index.html), in a headless browser.
+"""End-to-end test of the demo page (sandbox/index.html in build/lite, reached from the site root menu, or
+build/web/index.html), in a headless browser.
 
 Runs the example programs with the Run button and checks the output, the Reynard GUI, plotly plots, input(), events
 with Stop, the terminal tab and a virtual machine restart. Runs in the podman test container
@@ -74,6 +75,20 @@ def main():
         t0 = time.time()
         page.goto(f"http://127.0.0.1:{PORT}{BASE}")
         expect(page).to_have_title("Robot Raconteur Live Demo")
+        lite = os.path.isdir(os.path.join(SITE, "sandbox"))
+        if lite:
+            # The site root is the menu: four pages, each with a screenshot
+            cards = page.locator("a.card")
+            expect(cards).to_have_count(4)
+            hrefs = [cards.nth(i).get_attribute("href") for i in range(4)]
+            print("menu:", hrefs)
+            assert hrefs == ["sandbox/index.html", "lab/index.html?path=reynard_the_robot.ipynb",
+                             "sandbox/ur5e.html", "lab/index.html?path=ur5e_robot.ipynb"], hrefs
+            page.wait_for_function("() => [...document.querySelectorAll('a.card img')].every("
+                                   "(i) => i.complete && i.naturalWidth > 0)", timeout=30000)
+            page.screenshot(path="/work/build/test_menu.png")
+            cards.nth(0).click()
+            page.wait_for_url("**/sandbox/index.html")
         page.wait_for_function("() => document.getElementById('status').dataset.state === 'ready'",
                                timeout=BOOT_TIMEOUT_MS)
         print(f"sandbox ready in {time.time() - t0:.1f} s ({page.locator('#status').inner_text()})")
@@ -85,6 +100,10 @@ def main():
         assert box and round(box["width"]) == 800 and round(box["height"]) == 400, box
         jupyter_visible = page.locator("#jupyter").is_visible()
         print("JupyterLab link visible:", jupyter_visible)
+        if lite:
+            expect(page.locator("#jupyter")).to_be_visible()
+            expect(page.locator("#home")).to_be_visible()
+            assert page.locator("#home").evaluate("(a) => a.href") == f"http://127.0.0.1:{PORT}{BASE}index.html"
 
         # The tutorial
         out, took = run_program(page)

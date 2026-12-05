@@ -151,8 +151,7 @@ def main():
         page.on("console", lambda m: print(f"[console] {m.text}")
                 if "rr-v86" in m.text or "rrsandbox" in m.text or m.type == "error" else None)
         t0 = time.time()
-        # The site root redirects to the tutorial (scripts/build_lite.sh)
-        # The site root is the demo page (tests/test_app.py); its "Open in JupyterLab" link opens this URL
+        # The site root menu and the demo page's "Open in JupyterLab" link open this URL
         page.goto(f"http://127.0.0.1:{PORT}{BASE}lab/index.html?path=reynard_the_robot.ipynb")
         page.wait_for_function(JS_KERNEL_IDLE, timeout=BOOT_TIMEOUT_MS, polling=1000)
         print(f"kernel idle in {time.time() - t0:.1f} s")

@@ -3,9 +3,10 @@
 This prototype runs ordinary synchronous Robot Raconteur Python and the Reynard the Robot demo entirely in the
 browser. No server runs user code, and novices don't need `async`/`await`.
 
-The site has two front ends that share the same virtual machine image:
+The site root ([jupyterlite/home/](jupyterlite/home/)) is a menu with a screenshot of each of the four pages below
+(Reynard or UR5e, demo page or JupyterLab). The front ends share the same virtual machine image:
 
-* **Demo page** (site root, [web/index.html](web/index.html)): a code editor ([Monaco](https://microsoft.github.io/monaco-editor/))
+* **Demo page** (`sandbox/index.html`, [web/index.html](web/index.html)): a code editor ([Monaco](https://microsoft.github.io/monaco-editor/))
   with example programs whose explanations are ordinary Python comments, a Run button that runs the whole file, an
   output area (text, Plotly figures, images, `input()`), a Terminal tab and the Reynard panel. Meant for newcomers.
 * **JupyterLab** (`lab/index.html?path=reynard_the_robot.ipynb`, linked from the demo page): the tutorial notebook in
@@ -85,9 +86,10 @@ PROFILE=ur5e scripts/build_state.sh    # UR5e snapshot                          
 
 `scripts/build_all.sh` runs all of these steps in order. The wheel and OpenBLAS steps are skipped if their outputs already exist.
 
-Serve `build/lite` from any static web server. The site root is the demo page: `build_lite.sh` serves
-`sandbox/index.html` there with a `<base href="./sandbox/">`, and keeps the config block of JupyterLite's root page
-that the JupyterLab app reads. `build/web` on its own works too (demo page without the JupyterLab link). No special
+Serve `build/lite` from any static web server. The site root is the menu: `build_lite.sh` writes
+[jupyterlite/home/index.html](jupyterlite/home/index.html) there, keeping the config block of JupyterLite's root page
+that the JupyterLab app reads. The menu's screenshots in `jupyterlite/home/screenshots/` are committed; remake them
+from a built site with `scripts/run_tests.sh tests/make_screenshots.py chromium`. `build/web` on its own works too (demo page without the JupyterLab link). No special
 headers (COOP/COEP) are needed.
 
 ## Deploy
@@ -106,7 +108,7 @@ the site's data, so ship major tutorial changes under a new file name.
 The tests run in a podman Playwright container that serves the site on the container's own loopback:
 
 ```sh
-scripts/run_tests.sh tests/test_app.py chromium          # demo page at the root of build/lite
+scripts/run_tests.sh tests/test_app.py chromium          # site root menu, then the Reynard demo page
 scripts/run_tests.sh tests/test_standalone.py chromium
 scripts/run_tests.sh tests/test_lite.py chromium
 scripts/run_tests.sh tests/test_ur5e.py chromium         # UR5e page (ONLY=camera,gripper runs a subset)
