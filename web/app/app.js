@@ -125,7 +125,7 @@ const models = new Map();
 let current = null;
 
 async function loadExamples() {
-    const listUrl = new URL(pageConfig.examples, location.href);
+    const listUrl = new URL(pageConfig.examples, document.baseURI);
     examples = await (await fetch(listUrl)).json();
     await Promise.all(examples.map(async (ex) => {
         const r = await fetch(new URL(ex.file, listUrl));

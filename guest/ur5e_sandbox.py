@@ -225,7 +225,15 @@ class SimUR5e(AbstractRobot):
             if self._command_mode in (self._robot_command_mode["halt"], self._robot_command_mode["invalid_state"]) \
                     or not self._sim_enabled:
                 self._sim_target = self._sim_q.copy()
-            step = np.clip(self._sim_target - self._sim_q, -self._v_max * dt, self._v_max * dt)
+            gen = self._jog_trajectory_generator
+            if self._command_mode == self._robot_command_mode["jog"] and gen is not None \
+                    and now - self._jog_start_time > gen.t_final:
+                # The jog ends in this timestep and AbstractRobot reports it done without sending the last point of
+                # the trajectory, so go to the exact end position first (a late timestep would stop short)
+                ok, cmd = gen.get_command(gen.t_final)
+                if ok:
+                    self._sim_target = np.array(cmd.command_position, dtype=np.float64)
+            step =np.clip(self._sim_target - self._sim_q, -self._v_max * dt, self._v_max * dt)
             self._sim_q = self._sim_q + step
             self._joint_position = self._sim_q.copy()
             self._joint_velocity = step / dt if dt > 0 else np.zeros(6)

@@ -18,12 +18,14 @@ from IPython.display import display, Image as ShowImage
 import general_robotics_toolbox as rox
 from general_robotics_toolbox.general_robotics_toolbox_invkin import ur_invkin
 import numpy as np
+import time
 
 robot = RRN.ConnectService('rr+tcp://localhost:52511?service=robot')
 gripper = RRN.ConnectService('rr+tcp://localhost:52521?service=gripper')
 cam = RRN.ConnectService('rr+tcp://localhost:59823?service=camera')
 
 mode = RRN.GetConstants("com.robotraconteur.robotics.robot", robot)["RobotCommandMode"]
+tool_flags = RRN.GetConstants("com.robotraconteur.robotics.tool", gripper)["ToolStateFlags"]
 geom = GeometryUtil(client_obj=robot)
 rox_robot = RobotUtil(client_obj=robot).robot_info_to_rox_robot(robot.robot_info, 0)
 T_tcp = geom.transform_to_rox_transform(gripper.tool_info.tcp)
@@ -89,6 +91,9 @@ def pick(p):
     move_cup_to([p[0], p[1], BLOCK + 0.10])
     move_cup_to([p[0], p[1], BLOCK + 0.002], speed=0.5)
     gripper.close()
+    time.sleep(0.3)  # the tool_state wire updates 10 times per second
+    if not gripper.tool_state.PeekInValue()[0].tool_state_flags & tool_flags["gripping"]:
+        raise RuntimeError("The suction cup missed the block")
     move_cup_to([p[0], p[1], BLOCK + 0.15])
 
 

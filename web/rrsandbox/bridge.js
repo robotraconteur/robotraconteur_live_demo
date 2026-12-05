@@ -469,6 +469,22 @@ export class RRSandbox {
 }
 
 /**
+ * Make bc.close() also stop a relay: no reconnects to the guest and nothing more posted to the channel (the demo page
+ * closes the relay when it restarts or replaces the virtual machine).
+ */
+function stoppableRelay(bc, getConn) {
+    const state = { stopped: false };
+    const closeChannel = bc.close.bind(bc);
+    bc.close = () => {
+        state.stopped = true;
+        const conn = getConn();
+        if (conn && !conn.closed) conn.close();
+        closeChannel();
+    };
+    return state;
+}
+
+/**
  * Relay Reynard GUI events between the guest and any number of GUI views using a BroadcastChannel,
  * so the GUI can live in an iframe, a JupyterLab panel or a separate browser tab of the same site.
  */
@@ -478,9 +494,13 @@ export async function startReynardBroadcastRelay(sandbox) {
     const bc = new BroadcastChannel(REYNARD_CHANNEL);
     let conn = null;
     let last = {};
+    const relay = stoppableRelay(bc, () => conn);
     const connect = async () => {
+        if (relay.stopped) return;
         conn = await sandbox.reynard();
+        if (relay.stopped) { conn.close(); return; }
         conn.onMessage((msg) => {
+            if (relay.stopped) return;
             // Remember the latest state so newly opened views can be initialized
             if (msg.event === "update" || msg.event === "color") last[msg.event] = msg;
             if (msg.event === "teleport") last.update = { event: "update", data: { ...(last.update?.data || {}), ...msg.data } };
@@ -488,7 +508,7 @@ export async function startReynardBroadcastRelay(sandbox) {
             bc.postMessage(msg);
         });
         conn.onClose(() => {
-            setTimeout(connect, 1000);
+            if (!relay.stopped) setTimeout(connect, 1000);
         });
     };
     bc.onmessage = (ev) => {
@@ -521,9 +541,13 @@ export async function startUr5eBroadcastRelay(sandbox) {
     const last = {};
     let panelSeen = 0;
     const panelAlive = () => performance.now() - panelSeen < 6000;
+    const relay = stoppableRelay(bc, () => conn);
     const connect = async () => {
+        if (relay.stopped) return;
         conn = await sandbox.ur5e();
+        if (relay.stopped) { conn.close(); return; }
         conn.onMessage((msg) => {
+            if (relay.stopped) return;
             if (msg.event === "state" || msg.event === "blocks") last[msg.event] = msg;
             if (msg.event === "capture" && !panelAlive()) {
                 conn.send({ event: "frame_error", data: { id: msg.data.id,
@@ -533,7 +557,7 @@ export async function startUr5eBroadcastRelay(sandbox) {
             bc.postMessage(msg);
         });
         conn.onClose(() => {
-            setTimeout(() => connect().catch((e) => console.error("rrsandbox: UR5e relay", e)), 1000);
+            if (!relay.stopped) setTimeout(() => connect().catch((e) => console.error("rrsandbox: UR5e relay", e)), 1000);
         });
         conn.send({ event: "hello" });
     };
