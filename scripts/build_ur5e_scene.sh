@@ -13,7 +13,7 @@ UR_DESC_REPO=https://github.com/UniversalRobots/Universal_Robots_ROS2_Descriptio
 UR_DESC_COMMIT=0eb1a861f7772fceb38510d90fa2f98ec668070c
 TVT_REPO=https://github.com/johnwason/tesseract_visualization_threejs.git
 TVT_COMMIT=bd6377725048ae52079d034831ad2e44bd2fe8a2
-mkdir -p "$DL" "$OUT"
+mkdir -p "$DL" "$OUT" "$ROOT/build/pip-cache"
 
 fetch() {  # fetch <repo> <commit> <dir>
     if [ "$(cat "$DL/$3.commit" 2>/dev/null)" != "$2" ]; then
