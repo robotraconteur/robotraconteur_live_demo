@@ -7,6 +7,10 @@ test container:
 
     scripts/run_tests.sh tests/test_ur5e_languages.py chromium
     ONLY=lua,octave scripts/run_tests.sh tests/test_ur5e_languages.py chromium
+    SKIP=jog scripts/run_tests.sh tests/test_ur5e_languages.py chromium
+
+SKIP leaves out steps by name. CI leaves out "jog": it checks that the panel shows the base joint moving while the
+jog example runs, which depends on the speed of the host (a slow GitHub runner barely moves it in the 8 s jog).
 
 SITE_DIR selects the directory to serve (default build/lite); SUBPATH=name serves it under /name/.
 """
@@ -21,6 +25,7 @@ from test_ur5e import BASE, BOOT_TIMEOUT_MS, PORT, SITE, block_position, open_fi
 
 LANGS = {"octave": "m", "lua": "lua", "typescript": "mts", "racket": "rkt"}
 ONLY = [s for s in os.environ.get("ONLY", "").split(",") if s]
+SKIP = [s for s in os.environ.get("SKIP", "").split(",") if s]
 
 
 def select_language(page, lang):
@@ -79,17 +84,18 @@ def main():
             run("ur5e_tutorial", ["UR5e", "shoulder_pan_joint", "Flange position", "Done!"])
 
             # Jog, stopped part way: Stop ends the program (and the panel shows the robot moving until then)
-            open_file(page, f"{lang}/ur5e_jog.{ext}")
-            t = time.time()
-            page.click("#run")
-            expect(page.locator("#output")).to_contain_text("base joint", timeout=300000)
-            frame.wait_for_function("() => Math.abs(window.ur5ePanel.q[0]) > 0.1", timeout=60000)
-            page.click("#stop")
-            page.wait_for_function("() => !window.app.running", timeout=60000)
-            out = page.locator("#output").inner_text()
-            print(f"jog + stop: {time.time() - t:.1f} s\n{out[-300:]}")
-            assert "■ Stopped." in out and status_state(page) == "error", out
-            results.append((lang, "jog + stop", time.time() - t))
+            if "jog" not in SKIP:
+                open_file(page, f"{lang}/ur5e_jog.{ext}")
+                t = time.time()
+                page.click("#run")
+                expect(page.locator("#output")).to_contain_text("base joint", timeout=300000)
+                frame.wait_for_function("() => Math.abs(window.ur5ePanel.q[0]) > 0.1", timeout=60000)
+                page.click("#stop")
+                page.wait_for_function("() => !window.app.running", timeout=60000)
+                out = page.locator("#output").inner_text()
+                print(f"jog + stop: {time.time() - t:.1f} s\n{out[-300:]}")
+                assert "■ Stopped." in out and status_state(page) == "error", out
+                results.append((lang, "jog + stop", time.time() - t))
 
             run("ur5e_trajectory", ["Trajectory with 121 waypoints", "double speed", "Done in"])
             run("ur5e_position_command", ["commanded", "actual", "Done"])
