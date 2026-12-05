@@ -194,19 +194,6 @@ ur5e.html (demo page: web/app/app.js with <body data-relay="ur5e" ...>)
 * **JupyterLab.** The "Python (Robot Raconteur UR5e sandbox)" kernel uses the UR5e snapshot and opens the UR5e panel.
   Each profile has its own virtual machine, so opening both notebooks in one JupyterLab tab runs two machines.
 
-Measurements for the UR5e page (headless Chromium, and Firefox on a virtual X display, in the podman test container, `tests/test_ur5e.py` and
-`tests/test_lite.py`; each example's time includes its own robot motion):
-
-| | Chromium | Firefox |
-|---|---|---|
-| Demo page: load to ready (UR5e snapshot, 61 MB compressed) | 3–4 s | 3–5 s |
-| Tutorial example (connect, robot info, state, a short jog) | 18 s | 15–16 s |
-| Camera example (`capture_frame` 640x480 + compressed capture + display) | 11–12 s | 8 s |
-| Camera streaming example (`start_streaming`, 3 frames received) | 17–18 s | 18 s |
-| Pick and place with the camera (two picks, two captures) | 50 s | 113 s |
-| Restart (restores the snapshot) | 3.2 s | 2.0 s |
-| JupyterLite: UR5e notebook page load to idle kernel / all cells | 6.4 s / 50 s | |
-
 ## Known issues and notes
 
 * **CPU features.** v86 emulates a Pentium 4 class CPU (SSE3, no SSSE3/SSE4/AVX). Alpine's i386 OpenBLAS contains
