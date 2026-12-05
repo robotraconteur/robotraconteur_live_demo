@@ -12,6 +12,7 @@ cd /build/openblas
 rm -rf OpenBLAS-$VER && tar xzf OpenBLAS-$VER.tar.gz && cd OpenBLAS-$VER
 export CFLAGS="-O2 -march=pentium4 -mtune=generic -msse3 -mno-ssse3"
 export FFLAGS="$CFLAGS"
+# -j2: higher parallelism races on the shared static archive ("unexpected character in S-record file")
 make -j2 TARGET=PRESCOTT BINARY=32 DYNAMIC_ARCH=0 USE_OPENMP=0 USE_THREAD=0 NUM_THREADS=1 NO_AFFINITY=1 \
     COMMON_OPT="$CFLAGS" FCOMMON_OPT="$FFLAGS" libs netlib shared >/build/openblas/make.log 2>&1 || { tail -40 /build/openblas/make.log; exit 1; }
 cp libopenblas_prescott*-r$VER.so /out/libopenblas-v86.so 2>/dev/null || cp libopenblas*-r$VER.so /out/libopenblas-v86.so

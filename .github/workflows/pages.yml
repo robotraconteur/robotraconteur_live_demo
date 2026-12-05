@@ -23,6 +23,15 @@ env:
   RR_COMMIT: 21618973c29f4504f5f3181dbb4590b4985a5a1a
   V86_REPOSITORY: copy/v86
   V86_COMMIT: 3d290f2fcdde31e41a70374fc87fc6ba19bc6849
+  # Robot Raconteur clients of the other example languages
+  RR_OCTAVE_REPOSITORY: johnwason/robotraconteur_octave
+  RR_OCTAVE_COMMIT: 24c0ec3693a1b218a1ee48622b3e365ee8021a15
+  RR_LUA_REPOSITORY: johnwason/robotraconteur_lua
+  RR_LUA_COMMIT: 966701ff5409c91390f55043b6d95b4a622d3c94
+  RR_RACKET_REPOSITORY: johnwason/robotraconteur_racket
+  RR_RACKET_COMMIT: 6e6e53629081e28be01b514e0b8676acd2d50016
+  # Parallel build jobs (GitHub-hosted runners have 4 cores)
+  JOBS: 4
 
 jobs:
   build:
@@ -50,6 +59,15 @@ jobs:
           ref: ${{ env.V86_COMMIT }}
           path: ext/v86
 
+      - name: Check out the Octave, Lua and Racket clients
+        run: |
+          for r in "$RR_OCTAVE_REPOSITORY $RR_OCTAVE_COMMIT ext/robotraconteur_octave" \
+                   "$RR_LUA_REPOSITORY $RR_LUA_COMMIT ext/robotraconteur_lua" \
+                   "$RR_RACKET_REPOSITORY $RR_RACKET_COMMIT ext/robotraconteur_racket"; do
+            set -- $r
+            git init -q "$3" && git -C "$3" fetch -q --depth 1 "https://github.com/$1" "$2" && git -C "$3" checkout -q FETCH_HEAD
+          done
+
       # Restore and save the slow native builds separately, so they are kept even if a later step fails
       - name: Restore the Robot Raconteur wheel
         id: wheel-cache
@@ -64,6 +82,16 @@ jobs:
         with:
           path: build/openblas
           key: openblas-${{ hashFiles('image/build_openblas_i386.sh', 'scripts/build_openblas.sh') }}
+
+      - name: Restore Octave and the Octave and Lua modules
+        id: lang-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            build/octave
+            build/lang_modules/octave
+            build/lang_modules/lua
+          key: lang-${{ env.RR_COMMIT }}-${{ env.RR_OCTAVE_COMMIT }}-${{ env.RR_LUA_COMMIT }}-${{ hashFiles('image/build_octave_i386.sh', 'image/build_lang_modules_i386.sh', 'image/patches/*', 'scripts/build_octave.sh', 'scripts/build_lang_modules.sh') }}
 
       - name: Build the Robot Raconteur wheel and OpenBLAS
         env:
@@ -86,10 +114,33 @@ jobs:
           path: build/openblas
           key: ${{ steps.openblas-cache.outputs.cache-primary-key }}
 
+      - name: Build Octave and the Octave and Lua modules
+        env:
+          RR_SRC: ${{ github.workspace }}/ext/robotraconteur
+          RR_OCTAVE_SRC: ${{ github.workspace }}/ext/robotraconteur_octave
+          RR_LUA_SRC: ${{ github.workspace }}/ext/robotraconteur_lua
+        run: |
+          [ -f build/octave/octave.tar.gz ] || scripts/build_octave.sh
+          [ -f build/lang_modules/octave/RobotRaconteurOct.oct ] && [ -f build/lang_modules/lua/robotraconteur.so ] || \
+            LANGS="octave lua" scripts/build_lang_modules.sh
+
+      - name: Save Octave and the Octave and Lua modules
+        if: steps.lang-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            build/octave
+            build/lang_modules/octave
+            build/lang_modules/lua
+          key: ${{ steps.lang-cache.outputs.cache-primary-key }}
+
       - name: Build
         env:
           RR_SRC: ${{ github.workspace }}/ext/robotraconteur
           V86_SRC: ${{ github.workspace }}/ext/v86
+          RR_OCTAVE_SRC: ${{ github.workspace }}/ext/robotraconteur_octave
+          RR_LUA_SRC: ${{ github.workspace }}/ext/robotraconteur_lua
+          RR_RACKET_SRC: ${{ github.workspace }}/ext/robotraconteur_racket
         run: |
           podman --version
           scripts/build_all.sh
@@ -101,6 +152,7 @@ jobs:
           scripts/run_tests.sh tests/test_app.py chromium
           scripts/run_tests.sh tests/test_ur5e.py chromium
           scripts/run_tests.sh tests/test_lite.py chromium
+          scripts/run_tests.sh tests/test_languages.py chromium
 
       - name: Upload test screenshot
         if: always()
@@ -111,6 +163,7 @@ jobs:
             build/test_app.png
             build/test_menu.png
             build/test_lite*.png
+            build/test_languages.png
             build/test-output/*.png
           if-no-files-found: ignore
 

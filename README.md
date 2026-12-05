@@ -35,6 +35,7 @@ Browser page (static files only)
           rr_kernel_runner.py   IPython InteractiveShell, :9100
           reynard_sandbox.py    Reynard sim + RR service rr+tcp://localhost:29200, GUI relay :29210
           rr_terminal_server.py shells on pseudo terminals for JupyterLab terminals, :9101
+          rr_lang_runner.py     programs in Octave, Lua, TypeScript, Racket, :9102 (see "Other languages")
 ```
 
 * [guest/rr_kernel_runner.py](guest/rr_kernel_runner.py): a minimal Jupyter-like kernel. It handles execute,
@@ -63,8 +64,8 @@ Browser page (static files only)
 
 ## Build
 
-Everything builds in podman with `-j2`. The RR source is expected at `../robotraconteur`, and the v86 source (for its
-BIOS files and image tools) at `../ext_v86`.
+Everything builds in podman, with `JOBS` parallel jobs (default 10; CI uses 4; OpenBLAS always uses 2). The RR
+source is expected at `../robotraconteur`, and the v86 source (for its BIOS files and image tools) at `../ext_v86`.
 
 ```sh
 scripts/build_rr_wheel.sh   # RR Python wheel for Alpine i386 (cp314, musl)    -> build/wheels
@@ -173,6 +174,87 @@ ur5e.html (demo page: web/app/app.js with <body data-relay="ur5e" ...>)
   `jog_joint`. The panel also turns the gripper on and off, halts, enables/disables, and resets the scene.
 * **JupyterLab.** The "Python (Robot Raconteur UR5e sandbox)" kernel uses the UR5e snapshot and opens the UR5e panel.
   Each profile has its own virtual machine, so opening both notebooks in one JupyterLab tab runs two machines.
+
+## Other languages
+
+The Reynard demo page also has examples in **Octave**, **Lua**, **TypeScript** (Node.js) and **Racket**. The language
+menu next to the example menu picks the language; it only appears when the page has examples in more than one
+language. Each language has the tutorial, events and input examples.
+
+| Language | Robot Raconteur client | Runs as |
+|---|---|---|
+| Octave | [robotraconteur_octave](https://github.com/johnwason/robotraconteur_octave): native `.oct` module, MATLAB toolbox API | `octave-cli`, pre-started |
+| Lua | [robotraconteur_lua](https://github.com/johnwason/robotraconteur_lua): SWIG module for Lua 5.4 | `lua5.4 file.lua` |
+| TypeScript | npm [robotraconteur](https://github.com/robotraconteur/robotraconteur_typescript) + [robotraconteur-node](https://github.com/robotraconteur/robotraconteur_typescript_node) (`rr+tcp`) | `node file.mts` (Node strips the types) |
+| Racket | [robotraconteur_racket](https://github.com/johnwason/robotraconteur_racket): pure Racket client | `racket file.rkt` |
+
+```
+demo page (app.js) ── LangClient, JSON lines over guest TCP :9102 ──► guest/rr_lang_runner.py
+   Run: put_file to /root/work (kernel), then {"type":"run","lang","path"}      one process per Run, on a pty
+   Input line: {"type":"stdin"}   Stop: {"type":"interrupt"}                   SIGINT, then SIGTERM/SIGKILL
+```
+
+* [guest/rr_lang_runner.py](guest/rr_lang_runner.py) starts a new interpreter process for every Run, in `/root/work`,
+  with stdout on a pseudo terminal (so output arrives line by line) and stderr on a pipe. Its messages (`stream`,
+  `error`, `execute_reply`) have the same shape as the Python kernel's, so the page shows them the same way. Stop
+  sends SIGINT to the process group, then SIGTERM and SIGKILL. A non-zero exit code is reported as an error.
+* **Pre-started processes.** Octave, Node.js and Racket take seconds to load their runtime and the Robot Raconteur
+  module, so the runner keeps the *next* process of each already started, waiting for one line: the program to run
+  (Octave: `run('/root/work/octave/x.m'); exit`; Node and Racket: the file path, read by
+  [image/node_prestart.mjs](image/node_prestart.mjs) or a `racket -e` snippet). When it is used, a new one starts in
+  the background, and the snapshot contains a ready one of each. Every run still gets a fresh process. If Run comes
+  before the replacement is ready, the page shows "Waiting for … to start". Lua starts fast and is not pre-started.
+* **Runtimes in squashfs.** The root filesystem is v86's 9p with `cache=none` (see Known issues), so every process
+  start re-read its executable and libraries through 9p: about 8 MB/s and ~7 ms per small file, and Octave took 18 s
+  to start every time. [image/pack_lang_images.sh](image/pack_lang_images.sh) packs `/opt/octave`, the Node.js
+  binary with its packages, and the Racket installation into uncompressed squashfs images, which
+  [guest/init.d/rr-langfs](guest/init.d/rr-langfs) loop-mounts at boot. Their reads go through the page cache, which
+  keeps them (and is saved in the snapshot), so later starts read from memory (Octave: 18 s → 6 s). The images are not
+  compressed because the 9p files are already zstd compressed for download.
+* **Input.** Programs in other languages cannot tell the page that they are waiting for input, so an Input line is
+  shown under the output while one runs. Enter sends the line; Ctrl+D ends the input.
+* **Octave** is built from source by [scripts/build_octave.sh](scripts/build_octave.sh): command line only, no GUI,
+  graphics or optional libraries, ~70 MB installed. Alpine's `octave` package pulls in Qt, mesa and LLVM (~650 MB),
+  and `octave-cli` alone links 81 libraries (~340 MB) that the browser would have to download. It uses the same
+  PRESCOTT OpenBLAS as numpy. Events need `RobotRaconteur.ProcessRequests()` (Octave is single threaded), so the
+  events example calls it in a loop.
+* **Lua** needs [image/patches/robotraconteur_lua-musl-null-function.patch](image/patches/): musl defines `NULL` as
+  `nullptr` in C++, which `boost::function` does not accept.
+* **TypeScript.** The npm packages are pinned in [scripts/build_lang_modules.sh](scripts/build_lang_modules.sh) and
+  installed in `/opt/rrsandbox/node`, linked from `/root/node_modules`: ES module imports ignore `NODE_PATH`, so
+  programs under `/root` find them through the parent folders. The editor highlights TypeScript but does not type
+  check it (the TypeScript worker is not bundled).
+* **Racket.** Alpine's `racket` (Chez Scheme backend); the collection is linked and compiled with
+  `raco setup --no-docs` when the image is built.
+* The UR5e page has only Python examples so far; its snapshot stops the language runner.
+
+**Measured** with `tests/test_languages.py` (headless, in the test container; Chromium / Firefox). The tutorial's
+first run uses the pre-started process from the snapshot; a second run right after it waits for the replacement to
+start. Times include copying the file and connecting to Reynard.
+
+| Language | Tutorial, 1st run | 2nd run right after | Events example | Input example |
+|---|---|---|---|---|
+| Octave | 18 / 9 s | 24 / 17 s | 20 / 17 s | 16 / 16 s |
+| Lua | 11 / 11 s | 10 / 10 s | 4 / 4 s | 4 / 4 s |
+| TypeScript | 27 / 14 s | 48 / 20 s | 38 / 22 s | 28 / 22 s |
+| Racket | 35 / 14 s | 55 / 27 s | 27 / 17 s | 27 / 18 s |
+
+The three pre-started processes use about 150 MB of the guest's 512 MB (MemAvailable stays ~230 MB). With the
+runtime page cache, the Reynard snapshot is 117 MB compressed (99 MB before the other languages); the UR5e snapshot,
+which stops the language runner, is 91 MB.
+
+Build (also in `build_all.sh`); the sources are expected next to this repository (`../robotraconteur_octave`,
+`../robotraconteur_lua`, `../robotraconteur_racket`, or `RR_OCTAVE_SRC`, `RR_LUA_SRC`, `RR_RACKET_SRC`):
+
+```sh
+scripts/build_octave.sh                                 # small Octave for Alpine i386     -> build/octave
+LANGS="octave lua typescript racket" scripts/build_lang_modules.sh   # RR clients           -> build/lang_modules
+scripts/run_lang_native_test.sh [lang ...]               # the examples in an i386 container against Reynard (fast)
+scripts/run_tests.sh tests/test_languages.py chromium   # in the browser (ONLY=lua,octave runs a subset)
+```
+
+[image/install_lang_runtimes.sh](image/install_lang_runtimes.sh) installs the build outputs, both in the guest image
+and in the native test.
 
 ## Known issues and notes
 

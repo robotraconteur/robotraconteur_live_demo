@@ -11,6 +11,10 @@
 <body>
 <header id="toolbar">
     <div class="brand"><img src="reynard/rricon.png" alt=""> Robot Raconteur Live Demo</div>
+    <label class="lang-picker" title="Programming language" hidden>
+        <span class="sr-only">Language</span>
+        <select id="lang"></select>
+    </label>
     <label class="file-picker" title="Example programs">
         <span class="sr-only">Example</span>
         <select id="file"></select>
@@ -28,7 +32,7 @@
     <a id="jupyter" href="../lab/index.html?path=reynard_the_robot.ipynb" target="_blank" rel="noopener" hidden>Open in JupyterLab</a>
 </header>
 <div id="notice">
-    Python runs in a Linux virtual machine inside your browser: nothing is installed and no server runs your code.
+    The examples run in a Linux virtual machine inside your browser: nothing is installed and no server runs your code.
     <em>This demo uses software emulation and is not reflective of real world Robot Raconteur performance.</em>
 </div>
 <main>
@@ -42,6 +46,11 @@
                 <button id="clear" class="small" title="Clear the output">Clear</button>
             </nav>
             <div id="output" class="tab-panel" data-panel="output" tabindex="0"></div>
+            <div id="stdin-bar" hidden>
+                <label for="stdin">Input</label>
+                <input id="stdin" type="text" autocomplete="off" spellcheck="false"
+                       placeholder="Type a line for the running program and press Enter (Ctrl+D ends the input)">
+            </div>
             <div id="terminal" class="tab-panel" data-panel="terminal" hidden></div>
         </div>
     </section>

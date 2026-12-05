@@ -1,0 +1,21 @@
+# musl defines NULL as nullptr in C++, which boost::function does not accept as "no handler"; use RR_NULL_FN (0)
+--- a/rr_lua_core/src/client.cpp	2026-12-04 23:05:53.300769213 -0500
++++ b/rr_lua_core/src/client.cpp	2026-12-04 23:05:53.302653648 -0500
+@@ -888,7 +888,7 @@
+     try
+     {
+         node->node->AsyncConnectService(
+-            url, opts.username, opts.credentials, NULL, "",
++            url, opts.username, opts.credentials, RR_NULL_FN, "",
+             [op, node](const RR_SHARED_PTR<RRObject>& o, const RR_SHARED_PTR<RobotRaconteurException>& err) {
+                 op->complete(
+                     [o, node](lua_State* L2) {
+@@ -1066,7 +1066,7 @@
+     if (node->shutdown)
+         throw InvalidOperationException("node has been shut down");
+     auto c = std::make_shared<Completion<RR_SHARED_PTR<RRObject> > >(blocking_queue(L));
+-    node->node->AsyncConnectService(url, opts.username, opts.credentials, NULL, "", c->handler(),
++    node->node->AsyncConnectService(url, opts.username, opts.credentials, RR_NULL_FN, "", c->handler(),
+                                     request_timeout(node->node));
+     RR_SHARED_PTR<RRObject> o = c->wait(L);
+     RR_SHARED_PTR<DynamicStub> s = RR_DYNAMIC_POINTER_CAST<DynamicStub>(o);

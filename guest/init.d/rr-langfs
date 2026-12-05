@@ -1,0 +1,15 @@
+#!/sbin/openrc-run
+description="Mounts the language runtimes (squashfs images made by image/pack_lang_images.sh) for rr-lang"
+depend() {
+    need localmount
+    before rr-lang
+}
+start() {
+    ebegin "Mounting the language runtime images"
+    modprobe -q loop && modprobe -q squashfs
+    rc=0
+    while read -r image dir; do
+        mountpoint -q "$dir" || mount -t squashfs -o loop,ro "/opt/lang-images/$image" "$dir" || rc=1
+    done < /opt/lang-images/mounts
+    eend $rc
+}

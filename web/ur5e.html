@@ -11,6 +11,10 @@
 <body data-examples="examples/ur5e/examples.json" data-relay="ur5e" data-state-file="rrsandbox-ur5e-state.bin.zst" data-storage="rrdemo-ur5e:v1">
 <header id="toolbar">
     <div class="brand"><img src="reynard/rricon.png" alt=""> Robot Raconteur Live Demo: UR5e</div>
+    <label class="lang-picker" title="Programming language" hidden>
+        <span class="sr-only">Language</span>
+        <select id="lang"></select>
+    </label>
     <label class="file-picker" title="Example programs">
         <span class="sr-only">Example</span>
         <select id="file"></select>
@@ -43,6 +47,11 @@
                 <button id="clear" class="small" title="Clear the output">Clear</button>
             </nav>
             <div id="output" class="tab-panel" data-panel="output" tabindex="0"></div>
+            <div id="stdin-bar" hidden>
+                <label for="stdin">Input</label>
+                <input id="stdin" type="text" autocomplete="off" spellcheck="false"
+                       placeholder="Type a line for the running program and press Enter (Ctrl+D ends the input)">
+            </div>
             <div id="terminal" class="tab-panel" data-panel="terminal" hidden></div>
         </div>
     </section>
