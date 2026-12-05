@@ -1,0 +1,18 @@
+{
+  "comment": "UR5e work cell shared by the scene build (tools/ur5e_scene), the guest simulation (guest/ur5e_sandbox.py) and the browser panel (web/ur5e). World frame: table top at the robot base, Z up, meters.",
+  "camera": {
+    "position": [0.45, 0.0, 1.25],
+    "rpy": [3.141592653589793, 0.0, 1.5707963267948966],
+    "vertical_fov_deg": 42.0,
+    "width": 640,
+    "height": 480
+  },
+  "gripper_tcp_z": 0.12,
+  "table": {"center": [0.35, 0.0], "size": [1.3, 1.1]},
+  "blocks": [
+    {"name": "red_block",   "color": [0.85, 0.12, 0.10], "size": 0.05, "position": [0.50, -0.20, 0.025], "yaw": 0.3},
+    {"name": "green_block", "color": [0.15, 0.70, 0.20], "size": 0.05, "position": [0.62,  0.12, 0.025], "yaw": -0.2},
+    {"name": "blue_block",  "color": [0.12, 0.30, 0.85], "size": 0.05, "position": [0.38,  0.28, 0.025], "yaw": 0.0}
+  ],
+  "place_target": {"position": [0.30, -0.35], "size": 0.12}
+}

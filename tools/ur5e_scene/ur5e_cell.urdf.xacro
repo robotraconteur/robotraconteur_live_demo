@@ -1,0 +1,131 @@
+<?xml version="1.0"?>
+<!-- UR5e work cell for the browser demo: the UR5e on a table, a vacuum gripper on tool0, and an overhead camera.
+     The world frame is on the table top, at the robot base (Z up). Blocks are drawn by the page, not here.
+     Expanded by tools/ur5e_scene/make_scene.py (scripts/build_ur5e_scene.sh). -->
+<robot xmlns:xacro="http://wiki.ros.org/xacro" name="ur5e_cell">
+  <xacro:include filename="UR_DESCRIPTION/urdf/ur_macro.xacro"/>
+
+  <material name="table_top"><color rgba="0.72 0.60 0.45 1"/></material>
+  <material name="steel"><color rgba="0.55 0.57 0.60 1"/></material>
+  <material name="dark"><color rgba="0.15 0.15 0.17 1"/></material>
+  <material name="suction"><color rgba="0.10 0.35 0.75 1"/></material>
+
+  <link name="world"/>
+
+  <!-- Table: top surface at z = 0 -->
+  <link name="table">
+    <visual>
+      <origin xyz="0.35 0 -0.02" rpy="0 0 0"/>
+      <geometry><box size="1.3 1.1 0.04"/></geometry>
+      <material name="table_top"/>
+    </visual>
+    <visual>
+      <origin xyz="-0.25 -0.5 -0.39" rpy="0 0 0"/>
+      <geometry><box size="0.05 0.05 0.70"/></geometry>
+      <material name="steel"/>
+    </visual>
+    <visual>
+      <origin xyz="-0.25 0.5 -0.39" rpy="0 0 0"/>
+      <geometry><box size="0.05 0.05 0.70"/></geometry>
+      <material name="steel"/>
+    </visual>
+    <visual>
+      <origin xyz="0.95 -0.5 -0.39" rpy="0 0 0"/>
+      <geometry><box size="0.05 0.05 0.70"/></geometry>
+      <material name="steel"/>
+    </visual>
+    <visual>
+      <origin xyz="0.95 0.5 -0.39" rpy="0 0 0"/>
+      <geometry><box size="0.05 0.05 0.70"/></geometry>
+      <material name="steel"/>
+    </visual>
+  </link>
+  <joint name="world_table" type="fixed">
+    <parent link="world"/>
+    <child link="table"/>
+  </joint>
+
+  <!-- Overhead camera on a post. camera_optical: z forward (down), x right, y down in the image -->
+  <link name="camera_post">
+    <visual>
+      <origin xyz="0 0 0.65" rpy="0 0 0"/>
+      <geometry><box size="0.04 0.04 1.30"/></geometry>
+      <material name="steel"/>
+    </visual>
+    <visual>
+      <origin xyz="0 0.3 1.28" rpy="0 0 0"/>
+      <geometry><box size="0.04 0.64 0.04"/></geometry>
+      <material name="steel"/>
+    </visual>
+  </link>
+  <joint name="table_camera_post" type="fixed">
+    <parent link="table"/>
+    <child link="camera_post"/>
+    <origin xyz="CAMERA_X -0.55 0" rpy="0 0 0"/>
+  </joint>
+  <link name="camera">
+    <visual>
+      <origin xyz="0 0 0.03" rpy="0 0 0"/>
+      <geometry><box size="0.06 0.10 0.05"/></geometry>
+      <material name="dark"/>
+    </visual>
+  </link>
+  <joint name="table_camera" type="fixed">
+    <parent link="table"/>
+    <child link="camera"/>
+    <origin xyz="CAMERA_X CAMERA_Y CAMERA_Z" rpy="0 0 0"/>
+  </joint>
+  <link name="camera_optical"/>
+  <joint name="camera_optical_joint" type="fixed">
+    <parent link="camera"/>
+    <child link="camera_optical"/>
+    <!-- Looking straight down; image x (right) is world +y, image y (down) is world +x -->
+    <origin xyz="0 0 0" rpy="3.141592653589793 0 1.5707963267948966"/>
+  </joint>
+
+  <!-- UR5e on the table -->
+  <xacro:ur_robot
+    name="ur5e"
+    tf_prefix=""
+    parent="table"
+    joint_limits_parameters_file="UR_DESCRIPTION/config/ur5e/joint_limits.yaml"
+    kinematics_parameters_file="UR_DESCRIPTION/config/ur5e/default_kinematics.yaml"
+    physical_parameters_file="UR_DESCRIPTION/config/ur5e/physical_parameters.yaml"
+    visual_parameters_file="UR_DESCRIPTION/config/ur5e/visual_parameters.yaml"
+    safety_limits="false"
+    safety_pos_margin="0.15"
+    safety_k_position="20"
+    force_abs_paths="false"
+    smart_panel="false">
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+  </xacro:ur_robot>
+
+  <!-- Vacuum gripper on tool0: a body and a suction cup. The TCP (cup face) is GRIPPER_TCP_Z along tool0 z -->
+  <link name="vacuum_gripper">
+    <visual>
+      <origin xyz="0 0 0.04" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.032" length="0.08"/></geometry>
+      <material name="dark"/>
+    </visual>
+    <visual>
+      <origin xyz="0 0 0.095" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.008" length="0.03"/></geometry>
+      <material name="steel"/>
+    </visual>
+    <visual>
+      <origin xyz="0 0 0.115" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.02" length="0.01"/></geometry>
+      <material name="suction"/>
+    </visual>
+  </link>
+  <joint name="tool0_vacuum_gripper" type="fixed">
+    <parent link="tool0"/>
+    <child link="vacuum_gripper"/>
+  </joint>
+  <link name="gripper_tcp"/>
+  <joint name="vacuum_gripper_tcp" type="fixed">
+    <parent link="vacuum_gripper"/>
+    <child link="gripper_tcp"/>
+    <origin xyz="0 0 GRIPPER_TCP_Z" rpy="0 0 0"/>
+  </joint>
+</robot>

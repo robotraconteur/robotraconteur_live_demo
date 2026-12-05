@@ -1,9 +1,15 @@
-// Robot Raconteur live demo page: a Python editor, output, terminal and the Reynard GUI, all talking to the v86
-// sandbox (rrsandbox/bridge.js). "Run" executes the whole file in the sandbox's Python process, starting from an
-// empty namespace each time.
+// Robot Raconteur live demo page: a Python editor, output, terminal and a robot panel (Reynard or the UR5e cell), all
+// talking to the v86 sandbox (rrsandbox/bridge.js). "Run" executes the whole file in the sandbox's Python process,
+// starting from an empty namespace each time.
+//
+// The page is configured with data attributes on <body> (defaults are the Reynard page, index.html):
+//   data-examples   examples list (JSON), files are relative to it      (examples/examples.json)
+//   data-relay      robot panel relay: "reynard" or "ur5e"               (reynard)
+//   data-state-file v86 snapshot in images/                              (rrsandbox-state.bin.zst)
+//   data-storage    localStorage key prefix for the user's edits        (rrdemo:v1)
 
 import { monaco, Terminal, FitAddon } from "../vendor/app/vendor.js";
-import { RRSandbox, startReynardBroadcastRelay } from "../rrsandbox/bridge.js";
+import { RRSandbox, startReynardBroadcastRelay, startUr5eBroadcastRelay } from "../rrsandbox/bridge.js";
 import { AnsiRenderer } from "./ansi.js";
 
 const $ = (id) => document.getElementById(id);
@@ -12,8 +18,14 @@ const ui = {
     download: $("download"), status: $("status"), output: $("output"), clear: $("clear"), jupyter: $("jupyter"),
 };
 const params = new URLSearchParams(location.search);
-const STORAGE_PREFIX = "rrdemo:v1:file:";
-const STORAGE_CURRENT = "rrdemo:v1:current";
+const pageConfig = {
+    examples: document.body.dataset.examples || "examples/examples.json",
+    relay: document.body.dataset.relay || "reynard",
+    stateFile: document.body.dataset.stateFile || undefined,
+    storage: document.body.dataset.storage || "rrdemo:v1",
+};
+const STORAGE_PREFIX = pageConfig.storage + ":file:";
+const STORAGE_CURRENT = pageConfig.storage + ":current";
 const PLOTLY_MIME = "application/vnd.plotly.v1+json";
 
 // Runs once per Python process: track Robot Raconteur clients and subscriptions so the next run can close them
@@ -113,9 +125,10 @@ const models = new Map();
 let current = null;
 
 async function loadExamples() {
-    examples = await (await fetch("examples/examples.json")).json();
+    const listUrl = new URL(pageConfig.examples, document.baseURI);
+    examples = await (await fetch(listUrl)).json();
     await Promise.all(examples.map(async (ex) => {
-        const r = await fetch("examples/" + ex.file);
+        const r = await fetch(new URL(ex.file, listUrl));
         originals.set(ex.file, await r.text());
     }));
     for (const ex of examples) {
@@ -450,6 +463,7 @@ async function startSandbox(restart = false) {
     sandbox = new RRSandbox({
         base: new URL("../", import.meta.url).href,
         memoryMB: parseInt(params.get("mem") || "512"),
+        stateFile: pageConfig.stateFile,
         onStatus: (s) => {
             if (s !== "Ready") setStatus(s, "starting");
             console.log("rrsandbox:", s, seconds(t0));
@@ -460,8 +474,9 @@ async function startSandbox(restart = false) {
         await sandbox.start();
         await connectKernel();
         window.kernel = kernel;
-        startReynardBroadcastRelay(sandbox).then((bc) => { relay = bc; })
-            .catch((e) => console.error("rrdemo: Reynard relay failed", e));
+        const startRelay = pageConfig.relay === "ur5e" ? startUr5eBroadcastRelay : startReynardBroadcastRelay;
+        startRelay(sandbox).then((bc) => { relay = bc; })
+            .catch((e) => console.error("rrdemo: robot panel relay failed", e));
         starting = false;
         setStatus(`Ready (${seconds(t0)})`, "ready");
         for (const cb of [...restartListeners]) cb(restart);
@@ -657,7 +672,11 @@ document.addEventListener("keydown", (e) => {
 });
 
 // Show the JupyterLab link only when the site includes JupyterLab
-fetch(ui.jupyter.href, { method: "HEAD" }).then((r) => { ui.jupyter.hidden = !r.ok; }).catch(() => {});
+// The JupyterLab and "All demos" links only exist in the JupyterLite site (build/lite), not in build/web
+fetch(ui.jupyter.href, { method: "HEAD" }).then((r) => {
+    ui.jupyter.hidden = !r.ok;
+    $("home").hidden = !r.ok;
+}).catch(() => {});
 
 // For tests and debugging
 window.app = { editor, monaco, run, stop, restart, openFile, selectTab, get kernel() { return kernel; },

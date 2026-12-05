@@ -3,7 +3,10 @@
 // warm up Python imports and a Robot Raconteur connection, then save the emulator state so the browser can
 // restore a running system instead of booting Linux.
 //
-// Usage: node tools/build_state.mjs <web dir> [memory MB]
+// Usage: node tools/build_state.mjs <web dir> [memory MB] [profile]
+//   profile "reynard" (default): images/rrsandbox-state.bin, the Reynard page
+//   profile "ur5e": images/rrsandbox-ur5e-state.bin, the UR5e page. The guest boots as usual (Reynard), then this
+//   script stops Reynard and starts the UR5e work cell (guest/ur5e_sandbox.py) before warming up.
 
 import path from "node:path";
 import fs from "node:fs";
@@ -11,7 +14,11 @@ import { JsonLineConnection, KernelClient } from "../web/rrsandbox/bridge.js";
 
 const WEB = path.resolve(process.argv[2] || "build/web");
 const MEMORY_MB = parseInt(process.argv[3] || "512");
-const OUTPUT_FILE = path.join(WEB, "images/rrsandbox-state.bin");
+const PROFILE = process.argv[4] || "reynard";
+if (!["reynard", "ur5e"].includes(PROFILE)) throw new Error(`unknown profile ${PROFILE}`);
+const OUTPUT_FILE = path.join(WEB, PROFILE === "ur5e" ? "images/rrsandbox-ur5e-state.bin" : "images/rrsandbox-state.bin");
+// A small JPEG for camera requests (the browser renders the real images)
+const DUMMY_JPEG = "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAAYACADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD0miiivKO4KKKKACiiigAooooA/9k=";
 
 const { V86 } = await import(path.join(WEB, "v86/libv86.mjs"));
 
@@ -74,6 +81,27 @@ log("reynard relay port open");
 await waitPort(9101, 30 * 60 * 1000);
 log("terminal server port open");
 
+let ur5eRelay = null;
+if (PROFILE === "ur5e") {
+    emulator.serial0_send("rc-service reynard-sandbox stop; rc-service ur5e-sandbox start\n");
+    // Show the service log on the console while it starts (diagnostics)
+    const logTimer = setInterval(() => {
+        emulator.serial0_send("tail -n 5 /var/log/ur5e-sandbox.log; rc-service ur5e-sandbox status\n");
+        log("ur5e console:\n" + serial.slice(-1500));
+    }, 60000);
+    for (const port of [29220, 52511, 52521, 59823]) {
+        await waitPort(port, 30 * 60 * 1000);
+        log(`ur5e port ${port} open`);
+    }
+    clearInterval(logTimer);
+    // Play the browser: answer camera requests
+    ur5eRelay = await JsonLineConnection.open(emulator.network_adapter, 29220);
+    ur5eRelay.onMessage((m) => {
+        if (m.event === "capture") ur5eRelay.send({ event: "frame", data: { id: m.data.id, jpeg: DUMMY_JPEG } });
+    });
+    ur5eRelay.send({ event: "hello" });
+}
+
 const kernel = await KernelClient.connect(emulator.network_adapter);
 log(`kernel hello: python ${kernel.hello.python.split(" ")[0]}, ipython ${kernel.hello.ipython}`);
 
@@ -91,8 +119,54 @@ async function run(code, expectError = false) {
 
 // Warm up: import everything a tutorial uses and make one connection, so the pages are cached in the guest
 await run("import numpy, RobotRaconteur\nfrom RobotRaconteur.Client import *\nimport matplotlib.pyplot");
-await run("_c = RRN.ConnectService('rr+tcp://localhost:29200?service=reynard')\nprint(_c.robot_position)\n" +
-          "RRN.DisconnectService(_c)\ndel _c");
+if (PROFILE === "reynard") {
+    await run("_c = RRN.ConnectService('rr+tcp://localhost:29200?service=reynard')\nprint(_c.robot_position)\n" +
+              "RRN.DisconnectService(_c)\ndel _c");
+} else {
+    // The UR5e examples: standard types, companion utilities, kinematics, the camera
+    await run(`
+from RobotRaconteurCompanion.Util.GeometryUtil import GeometryUtil
+from RobotRaconteurCompanion.Util.ImageUtil import ImageUtil
+from RobotRaconteurCompanion.Util.RobotUtil import RobotUtil
+from IPython.display import display, Image as ShowImage
+from PIL import Image
+import general_robotics_toolbox as rox
+from general_robotics_toolbox.general_robotics_toolbox_invkin import ur_invkin
+import numpy as np, io, time
+_r = RRN.ConnectService('rr+tcp://localhost:52511?service=robot')
+_g = RRN.ConnectService('rr+tcp://localhost:52521?service=gripper')
+_cam = RRN.ConnectService('rr+tcp://localhost:59823?service=camera')
+_mode = RRN.GetConstants("com.robotraconteur.robotics.robot", _r)["RobotCommandMode"]
+_rox = RobotUtil(client_obj=_r).robot_info_to_rox_robot(_r.robot_info, 0)
+_geom = GeometryUtil(client_obj=_r)
+_q = _r.robot_state.PeekInValue()[0].joint_position
+_T = rox.fwdkin(_rox, _q)
+print(_r.robot_state.PeekInValue()[0].kin_chain_tcp[0]["position"])
+print(len(ur_invkin(_rox, _T, _q)), "IK solutions")
+_r.command_mode = _mode["halt"]
+_r.command_mode = _mode["jog"]
+_r.jog_freespace(_q + 0.05, np.ones(6), True)
+_r.jog_freespace(_q, np.ones(6), True)
+_r.command_mode = _mode["halt"]
+_r.command_mode = _mode["trajectory"]
+_JTW = RRN.GetStructureType("com.robotraconteur.robotics.trajectory.JointTrajectoryWaypoint", _r)
+_JT = RRN.GetStructureType("com.robotraconteur.robotics.trajectory.JointTrajectory", _r)
+_wps = []
+for _i in range(5):
+    _wp = _JTW(); _wp.joint_position = _q + 0.01 * _i; _wp.time_from_start = 0.05 * _i; _wps.append(_wp)
+_traj = _JT(); _traj.joint_names = [j.joint_identifier.name for j in _r.robot_info.joint_info]; _traj.waypoints = _wps
+_gen = _r.execute_trajectory(_traj)
+while _gen.TryNext()[0]: pass
+_r.command_mode = _mode["halt"]
+print(_g.tool_state.PeekInValue()[0].tool_state_flags)
+_img = ImageUtil(client_obj=_cam).image_to_array(_cam.capture_frame())
+print(_img.shape)
+print(len(_cam.capture_frame_compressed().data))
+_b = io.BytesIO(); Image.fromarray(np.ascontiguousarray(_img[:, :, ::-1])).save(_b, "JPEG"); display(ShowImage(data=_b.getvalue(), format="jpeg"))
+for _o in (_r, _g, _cam): RRN.DisconnectService(_o)
+del _r, _g, _cam, _o
+`);
+}
 // The first traceback of a session imports and initializes IPython's traceback formatting (pygments,
 // stack_data), which takes ~20 s on the emulated CPU. Do it now so errors and interrupts are fast for users.
 await run("1/0", true);
@@ -105,6 +179,12 @@ await run("import matplotlib.pyplot as plt\nplt.plot([0, 1], [0, 1])\nplt.title(
 await run("import plotly.graph_objects as go\nfig = go.Figure(go.Scatter(x=[0, 1], y=[0, 1]))\nfig.show()");
 await run("import time\nt = time.perf_counter()\ntry:\n    1/0\nexcept Exception:\n    pass\nprint('ok')");
 kernel.close();
+if (ur5eRelay) {
+    // Start the page from a clean cell: robot at home, blocks in place
+    ur5eRelay.send({ event: "reset_scene" });
+    await new Promise((r) => setTimeout(r, 3000));
+    ur5eRelay.close();
+}
 
 // Warm up a terminal session (bash and its startup files)
 {

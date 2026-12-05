@@ -3,12 +3,14 @@
 //
 //   guest port 9100  : rr_kernel_runner.py (newline-delimited JSON, see guest/rr_kernel_runner.py)
 //   guest port 29210 : reynard_sandbox.py GUI relay (newline-delimited JSON events)
+//   guest port 29220 : ur5e_sandbox.py relay (UR5e page: robot state, blocks, camera frame requests)
 //
 // Everything runs in the user's browser; no server is needed besides static file hosting.
 
 export const KERNEL_PORT = 9100;
 export const REYNARD_RELAY_PORT = 29210;
 export const TERMINAL_PORT = 9101;
+export const UR5E_RELAY_PORT = 29220;
 
 function defaultBase() {
     return new URL("../", import.meta.url).href;
@@ -273,6 +275,8 @@ export class RRSandbox {
      *   base: URL of the site root containing v86/, bios/ and images/ (default: parent of this module)
      *   memoryMB: guest memory (must match the saved state)
      *   useState: restore the saved snapshot instead of booting (default true)
+     *   stateFile: snapshot file in images/ (default rrsandbox-state.bin.zst, the Reynard page; the UR5e page uses
+     *              rrsandbox-ur5e-state.bin.zst)
      *   onStatus: callback(string) for progress messages
      *   onSerial: callback(string) for guest serial console output
      *   screenContainer: optional DOM element for the VGA screen (debugging, main thread mode only)
@@ -282,6 +286,7 @@ export class RRSandbox {
         this.base = opts.base || defaultBase();
         this.memoryMB = opts.memoryMB || 512;
         this.useState = opts.useState !== false;
+        this.stateFile = opts.stateFile || "rrsandbox-state.bin.zst";
         this.onStatus = opts.onStatus || (() => {});
         this.onSerial = opts.onSerial || null;
         this.screenContainer = opts.screenContainer || null;
@@ -299,7 +304,7 @@ export class RRSandbox {
     async _stateAvailable() {
         if (!this.useState) return false;
         try {
-            const r = await fetch(this.url("images/rrsandbox-state.bin.zst"), { method: "HEAD" });
+            const r = await fetch(this.url("images/" + this.stateFile), { method: "HEAD" });
             return r.ok;
         } catch (e) {
             return false;
@@ -331,7 +336,7 @@ export class RRSandbox {
         }
         if (haveState) {
             this.onStatus("Restoring robot sandbox snapshot...");
-            config.initial_state = { url: this.url("images/rrsandbox-state.bin.zst") };
+            config.initial_state = { url: this.url("images/" + this.stateFile) };
         } else {
             this.onStatus("Booting Linux (no snapshot available, this takes a while)...");
             config.bzimage_initrd_from_filesystem = true;
@@ -433,6 +438,12 @@ export class RRSandbox {
         return JsonLineConnection.open(this.adapter, REYNARD_RELAY_PORT);
     }
 
+    /** Connect to the UR5e simulation relay (UR5e snapshot only). Returns a JsonLineConnection. */
+    async ur5e() {
+        await this.waitForPort(UR5E_RELAY_PORT, 300000);
+        return JsonLineConnection.open(this.adapter, UR5E_RELAY_PORT);
+    }
+
     /** Send a shell command to the guest serial console (debugging) */
     serialSend(text) {
         if (this.worker) this.worker.postMessage({ cmd: "serial", text });
@@ -458,6 +469,22 @@ export class RRSandbox {
 }
 
 /**
+ * Make bc.close() also stop a relay: no reconnects to the guest and nothing more posted to the channel (the demo page
+ * closes the relay when it restarts or replaces the virtual machine).
+ */
+function stoppableRelay(bc, getConn) {
+    const state = { stopped: false };
+    const closeChannel = bc.close.bind(bc);
+    bc.close = () => {
+        state.stopped = true;
+        const conn = getConn();
+        if (conn && !conn.closed) conn.close();
+        closeChannel();
+    };
+    return state;
+}
+
+/**
  * Relay Reynard GUI events between the guest and any number of GUI views using a BroadcastChannel,
  * so the GUI can live in an iframe, a JupyterLab panel or a separate browser tab of the same site.
  */
@@ -467,9 +494,13 @@ export async function startReynardBroadcastRelay(sandbox) {
     const bc = new BroadcastChannel(REYNARD_CHANNEL);
     let conn = null;
     let last = {};
+    const relay = stoppableRelay(bc, () => conn);
     const connect = async () => {
+        if (relay.stopped) return;
         conn = await sandbox.reynard();
+        if (relay.stopped) { conn.close(); return; }
         conn.onMessage((msg) => {
+            if (relay.stopped) return;
             // Remember the latest state so newly opened views can be initialized
             if (msg.event === "update" || msg.event === "color") last[msg.event] = msg;
             if (msg.event === "teleport") last.update = { event: "update", data: { ...(last.update?.data || {}), ...msg.data } };
@@ -477,7 +508,7 @@ export async function startReynardBroadcastRelay(sandbox) {
             bc.postMessage(msg);
         });
         conn.onClose(() => {
-            setTimeout(connect, 1000);
+            if (!relay.stopped) setTimeout(connect, 1000);
         });
     };
     bc.onmessage = (ev) => {
@@ -491,6 +522,55 @@ export async function startReynardBroadcastRelay(sandbox) {
         if (msg.event === "new_message" && conn && !conn.closed) {
             conn.send(msg);
         }
+    };
+    await connect();
+    bc.postMessage({ event: "sandbox_ready", data: true });
+    return bc;
+}
+
+/**
+ * Relay the UR5e simulation (guest/ur5e_sandbox.py) to UR5e panels (web/ur5e/) over a BroadcastChannel. Panels draw
+ * the cell, render camera images on request and send jog/gripper commands. Camera requests are answered with an
+ * error right away when no panel has been seen recently, instead of letting the guest time out.
+ */
+export const UR5E_CHANNEL = "rrsandbox-ur5e";
+
+export async function startUr5eBroadcastRelay(sandbox) {
+    const bc = new BroadcastChannel(UR5E_CHANNEL);
+    let conn = null;
+    const last = {};
+    let panelSeen = 0;
+    const panelAlive = () => performance.now() - panelSeen < 6000;
+    const relay = stoppableRelay(bc, () => conn);
+    const connect = async () => {
+        if (relay.stopped) return;
+        conn = await sandbox.ur5e();
+        if (relay.stopped) { conn.close(); return; }
+        conn.onMessage((msg) => {
+            if (relay.stopped) return;
+            if (msg.event === "state" || msg.event === "blocks") last[msg.event] = msg;
+            if (msg.event === "capture" && !panelAlive()) {
+                conn.send({ event: "frame_error", data: { id: msg.data.id,
+                    error: "the 3D view of the UR5e page is not open (it renders the camera images)" } });
+                return;
+            }
+            bc.postMessage(msg);
+        });
+        conn.onClose(() => {
+            if (!relay.stopped) setTimeout(() => connect().catch((e) => console.error("rrsandbox: UR5e relay", e)), 1000);
+        });
+        conn.send({ event: "hello" });
+    };
+    bc.onmessage = (ev) => {
+        const msg = ev.data;
+        if (!msg) return;
+        panelSeen = performance.now();
+        if (msg.event === "panel_alive") return;
+        if (msg.event === "hello") {
+            for (const m of Object.values(last)) bc.postMessage(m);
+            bc.postMessage({ event: "sandbox_ready", data: true });
+        }
+        if (conn && !conn.closed) conn.send(msg);
     };
     await connect();
     bc.postMessage({ event: "sandbox_ready", data: true });

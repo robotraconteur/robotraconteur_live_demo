@@ -28,17 +28,19 @@ rm -rf "$ROOT/build/lite/sandbox"
 cp -r "$ROOT/build/web" "$ROOT/build/lite/sandbox"
 cp "$ROOT/LICENSE" "$ROOT/THIRD_PARTY_NOTICES.md" "$ROOT/build/lite/"
 
-# The site root is the demo page (sandbox/index.html). JupyterLite's apps read the root page's config block, so keep
-# that block and serve the demo page with a <base> pointing into sandbox/.
-python3 - "$ROOT/build/lite/index.html" "$ROOT/build/web/index.html" <<'PYEOF'
+# The site root is the menu (jupyterlite/home/): Reynard or UR5e, demo page or JupyterLab. JupyterLab reads the root
+# page's config block, so keep that block in the menu page.
+rm -rf "$ROOT/build/lite/home"
+mkdir -p "$ROOT/build/lite/home"
+cp -r "$ROOT/jupyterlite/home/home.css" "$ROOT/jupyterlite/home/screenshots" "$ROOT/build/lite/home/"
+python3 - "$ROOT/build/lite/index.html" "$ROOT/jupyterlite/home/index.html" <<'PYEOF'
 import re, sys
-lite_path, app_path = sys.argv[1:]
+lite_path, menu_path = sys.argv[1:]
 lite = open(lite_path).read()
 m = re.search(r'<script id="jupyter-config-data".*?</script>', lite, re.S)
 assert m, "JupyterLite root page changed; update the root page step in build_lite.sh"
-app = open(app_path).read()
-head = '<head>\n<base href="./sandbox/">\n' + m.group(0) + "\n"
-assert app.count("<head>\n") == 1
-open(lite_path, "w").write(app.replace("<head>\n", head))
+menu = open(menu_path).read()
+assert menu.count("<head>\n") == 1
+open(lite_path, "w").write(menu.replace("<head>\n", "<head>\n" + m.group(0) + "\n"))
 PYEOF
 echo "JupyterLite site built in $ROOT/build/lite"

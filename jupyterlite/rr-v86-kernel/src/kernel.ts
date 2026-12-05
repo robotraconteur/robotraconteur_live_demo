@@ -5,16 +5,27 @@ import { FileSync } from './filesync';
 
 // bridge.js is copied from web/rrsandbox/bridge.js at build time
 // @ts-ignore
-import { RRSandbox, startReynardBroadcastRelay } from './bridge.js';
+import { RRSandbox, startReynardBroadcastRelay, startUr5eBroadcastRelay } from './bridge.js';
+
+/** Which simulation the virtual machine runs: its snapshot and the robot panel relay */
+export type SandboxProfile = 'reynard' | 'ur5e';
+
+const PROFILE_STATE_FILES: Record<SandboxProfile, string> = {
+  reynard: 'rrsandbox-state.bin.zst',
+  ur5e: 'rrsandbox-ur5e-state.bin.zst'
+};
 
 /**
- * The v86 virtual machine is shared by all kernels of the page: it needs hundreds of MB of memory.
- * A kernel restart restarts the virtual machine from the saved snapshot.
+ * The v86 virtual machine is shared by all kernels of the page with the same profile: it needs hundreds of MB of
+ * memory. A kernel restart restarts the virtual machine from the saved snapshot.
  */
 export class SandboxManager {
-  constructor(base: string) {
+  constructor(base: string, profile: SandboxProfile = 'reynard') {
     this._base = base;
+    this.profile = profile;
   }
+
+  readonly profile: SandboxProfile;
 
   onStatus: ((status: string) => void) | null = null;
 
@@ -62,6 +73,7 @@ export class SandboxManager {
   private async _start(): Promise<any> {
     const sandbox = new RRSandbox({
       base: this._base,
+      stateFile: PROFILE_STATE_FILES[this.profile],
       onStatus: (s: string) => {
         console.info('rr-v86-kernel:', s);
         if (this.onStatus) {
@@ -70,11 +82,12 @@ export class SandboxManager {
       }
     });
     await sandbox.start();
-    startReynardBroadcastRelay(sandbox)
+    const startRelay = this.profile === 'ur5e' ? startUr5eBroadcastRelay : startReynardBroadcastRelay;
+    startRelay(sandbox)
       .then((bc: any) => {
         this._relay = bc;
       })
-      .catch((e: any) => console.error('rr-v86-kernel: Reynard relay failed', e));
+      .catch((e: any) => console.error('rr-v86-kernel: robot panel relay failed', e));
     return sandbox;
   }
 

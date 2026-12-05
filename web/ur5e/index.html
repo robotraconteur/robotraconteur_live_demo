@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>UR5e work cell</title>
+    <link rel="icon" type="image/png" href="../reynard/rricon.png">
+    <link rel="stylesheet" href="ur5e.css">
+    <!-- The three.js addons import "three" by name -->
+    <script type="importmap">{"imports": {"three": "./vendor/three/build/three.module.js"}}</script>
+</head>
+<body>
+    <div id="view">
+        <div id="sandbox-status">Waiting for robot sandbox...</div>
+        <div id="readout" aria-live="off">
+            <div><span class="label">Mode</span> <span id="mode">-</span> <span id="enabled-flag"></span></div>
+            <div><span class="label">TCP</span> <span id="tcp">-</span></div>
+            <div><span class="label">Gripper</span> <span id="gripper-state">-</span></div>
+        </div>
+        <figure id="camera-preview" hidden>
+            <img id="camera-image" alt="Last image captured by the camera">
+            <figcaption>Camera <span id="camera-time"></span></figcaption>
+        </figure>
+        <div id="notice" hidden></div>
+    </div>
+    <div id="controls">
+        <table id="jog" aria-label="Jog joints">
+            <tbody></tbody>
+        </table>
+        <div class="buttons">
+            <button id="gripper-toggle" title="Turn the vacuum gripper on or off">Gripper on</button>
+            <button id="halt" title="Switch the robot to halt mode">Halt</button>
+            <button id="enable" title="Enable or disable the robot motors">Disable</button>
+            <button id="reset-scene" title="Move the robot home and put the blocks back">Reset scene</button>
+            <label class="check"><input type="checkbox" id="show-frustum" checked> Camera view</label>
+        </div>
+        <div class="hint">Hold a jog button to move a joint (the robot switches from halt to jog mode).</div>
+    </div>
+    <script type="module" src="ur5e_panel.js"></script>
+</body>
+</html>

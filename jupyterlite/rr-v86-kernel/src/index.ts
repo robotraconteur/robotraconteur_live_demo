@@ -6,14 +6,16 @@ import { IServerSettings, ITerminalManager, ServerConnection, Terminal } from '@
 import type { ServiceManagerPlugin } from '@jupyterlab/services';
 import { IKernelClient, IKernelSpecs } from '@jupyterlite/services';
 
-import { RRV86Kernel, SandboxManager } from './kernel';
+import { RRV86Kernel, SandboxManager, SandboxProfile } from './kernel';
 import { SandboxTerminalManager } from './terminal';
 
 import '../style/index.css';
 
 const PLUGIN_ID = 'rr-v86-kernel:plugin';
 const KERNEL_NAME = 'python-rr-v86';
+const KERNEL_NAME_UR5E = 'python-rr-v86-ur5e';
 const OPEN_REYNARD = 'rr-v86-kernel:open-reynard';
+const OPEN_UR5E = 'rr-v86-kernel:open-ur5e';
 
 const LOGO =
   'data:image/svg+xml;base64,' +
@@ -30,13 +32,20 @@ function sandboxBase(): string {
   return URLExt.join(PageConfig.getBaseUrl(), pluginConfig().sandboxUrl || 'sandbox/');
 }
 
-// One virtual machine per page, shared by the kernels and the terminals
-let sandboxManager: SandboxManager | null = null;
-function getSandboxManager(): SandboxManager {
-  if (!sandboxManager) {
-    sandboxManager = new SandboxManager(sandboxBase());
+// One virtual machine per profile, shared by its kernels. Terminals open in the machine of the most recently
+// started kernel (Reynard if none).
+const sandboxManagers = new Map<SandboxProfile, SandboxManager>();
+let terminalProfile: SandboxProfile = 'reynard';
+function getProfileManager(profile: SandboxProfile): SandboxManager {
+  let m = sandboxManagers.get(profile);
+  if (!m) {
+    m = new SandboxManager(sandboxBase(), profile);
+    sandboxManagers.set(profile, m);
   }
-  return sandboxManager;
+  return m;
+}
+function getSandboxManager(): SandboxManager {
+  return getProfileManager(terminalProfile);
 }
 
 /** JupyterLab terminals are shells in the sandbox virtual machine */
@@ -67,11 +76,11 @@ const plugin: JupyterFrontEndPlugin<void> = {
     palette: ICommandPalette | null
   ) => {
     const reynardUrl = URLExt.join(sandboxBase(), 'reynard/index.html');
-    const manager = getSandboxManager();
+    const ur5eUrl = URLExt.join(sandboxBase(), 'ur5e/index.html');
 
     // Boot progress as a JupyterLab notification
     let notificationId: string | null = null;
-    manager.onStatus = (status: string) => {
+    const onStatus = (status: string) => {
       const ready = status === 'Ready';
       const message = ready ? 'Robot sandbox ready' : `Robot sandbox: ${status}`;
       if (notificationId === null) {
@@ -94,38 +103,46 @@ const plugin: JupyterFrontEndPlugin<void> = {
     const kernels = new Map<string, RRV86Kernel>();
     const seenIds = new Set<string>();
 
-    kernelspecs.register({
-      spec: {
-        name: KERNEL_NAME,
-        display_name: 'Python (Robot Raconteur sandbox)',
-        language: 'python',
-        argv: [],
-        resources: {
-          'logo-32x32': LOGO,
-          'logo-64x64': LOGO
-        }
-      },
-      create: async (options: any) => {
-        const restart = seenIds.has(options.id);
-        seenIds.add(options.id);
-        const kernel = new RRV86Kernel({
-          ...options,
-          manager,
-          restart,
-          contents: app.serviceManager.contents
-        });
-        kernels.set(options.id, kernel);
-        kernel.disposed.connect(() => {
-          if (kernels.get(options.id) === kernel) {
-            kernels.delete(options.id);
+    const registerKernel = (name: string, displayName: string, profile: SandboxProfile, panelCommand: string) => {
+      const manager = getProfileManager(profile);
+      manager.onStatus = onStatus;
+      kernelspecs.register({
+        spec: {
+          name,
+          display_name: displayName,
+          language: 'python',
+          argv: [],
+          resources: {
+            'logo-32x32': LOGO,
+            'logo-64x64': LOGO
           }
-        });
-        if (!reynardWidget || reynardWidget.isDisposed) {
-          void app.commands.execute(OPEN_REYNARD);
+        },
+        create: async (options: any) => {
+          const restart = seenIds.has(options.id);
+          seenIds.add(options.id);
+          terminalProfile = profile;
+          const kernel = new RRV86Kernel({
+            ...options,
+            manager,
+            restart,
+            contents: app.serviceManager.contents
+          });
+          kernels.set(options.id, kernel);
+          kernel.disposed.connect(() => {
+            if (kernels.get(options.id) === kernel) {
+              kernels.delete(options.id);
+            }
+          });
+          const widget = panels.get(panelCommand);
+          if (!widget || widget.isDisposed) {
+            void app.commands.execute(panelCommand);
+          }
+          return kernel;
         }
-        return kernel;
-      }
-    });
+      });
+    };
+    registerKernel(KERNEL_NAME, 'Python (Robot Raconteur sandbox)', 'reynard', OPEN_REYNARD);
+    registerKernel(KERNEL_NAME_UR5E, 'Python (Robot Raconteur UR5e sandbox)', 'ur5e', OPEN_UR5E);
 
     // JupyterLite's interrupt only cancels queued cells; also interrupt the code running in the guest
     if (kernelClient) {
@@ -139,31 +156,42 @@ const plugin: JupyterFrontEndPlugin<void> = {
       };
     }
 
-    // Reynard the Robot GUI panel. Events come over a BroadcastChannel from the sandbox (same origin).
-    let reynardWidget: MainAreaWidget<IFrame> | null = null;
-    app.commands.addCommand(OPEN_REYNARD, {
-      label: 'Open Reynard the Robot',
-      caption: 'Show the Reynard the Robot simulation running in the browser sandbox',
-      execute: () => {
-        if (reynardWidget && !reynardWidget.isDisposed) {
-          app.shell.activateById(reynardWidget.id);
-          return;
+    // Robot panels (Reynard GUI, UR5e cell). Events come over a BroadcastChannel from the sandbox (same origin).
+    const panels = new Map<string, MainAreaWidget<IFrame>>();
+    const addPanelCommand = (command: string, label: string, caption: string, url: string, id: string,
+                             title: string, cls: string) => {
+      app.commands.addCommand(command, {
+        label,
+        caption,
+        execute: () => {
+          const existing = panels.get(command);
+          if (existing && !existing.isDisposed) {
+            app.shell.activateById(existing.id);
+            return;
+          }
+          const content = new IFrame({
+            sandbox: ['allow-scripts', 'allow-same-origin']
+          });
+          content.url = url;
+          content.addClass(cls);
+          const widget = new MainAreaWidget({ content });
+          widget.id = id;
+          widget.title.label = title;
+          widget.title.closable = true;
+          panels.set(command, widget);
+          app.shell.add(widget, 'main', { mode: 'split-right', activate: false });
         }
-        const content = new IFrame({
-          sandbox: ['allow-scripts', 'allow-same-origin']
-        });
-        content.url = reynardUrl;
-        content.addClass('rr-reynard-panel');
-        reynardWidget = new MainAreaWidget({ content });
-        reynardWidget.id = 'rr-reynard-the-robot';
-        reynardWidget.title.label = 'Reynard the Robot';
-        reynardWidget.title.closable = true;
-        app.shell.add(reynardWidget, 'main', { mode: 'split-right', activate: false });
+      });
+      if (palette) {
+        palette.addItem({ command, category: 'Robot Raconteur' });
       }
-    });
-    if (palette) {
-      palette.addItem({ command: OPEN_REYNARD, category: 'Robot Raconteur' });
-    }
+    };
+    addPanelCommand(OPEN_REYNARD, 'Open Reynard the Robot',
+      'Show the Reynard the Robot simulation running in the browser sandbox', reynardUrl,
+      'rr-reynard-the-robot', 'Reynard the Robot', 'rr-reynard-panel');
+    addPanelCommand(OPEN_UR5E, 'Open the UR5e work cell',
+      'Show the simulated UR5e, gripper and camera running in the browser sandbox', ur5eUrl,
+      'rr-ur5e-cell', 'UR5e work cell', 'rr-ur5e-panel');
   }
 };
 

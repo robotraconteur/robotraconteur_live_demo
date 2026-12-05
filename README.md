@@ -3,13 +3,17 @@
 This prototype runs ordinary synchronous Robot Raconteur Python and the Reynard the Robot demo entirely in the
 browser. No server runs user code, and novices don't need `async`/`await`.
 
-The site has two front ends that share the same virtual machine image:
+The site root ([jupyterlite/home/](jupyterlite/home/)) is a menu with a screenshot of each of the four pages below
+(Reynard or UR5e, demo page or JupyterLab). The front ends share the same virtual machine image:
 
-* **Demo page** (site root, [web/index.html](web/index.html)): a code editor ([Monaco](https://microsoft.github.io/monaco-editor/))
+* **Demo page** (`sandbox/index.html`, [web/index.html](web/index.html)): a code editor ([Monaco](https://microsoft.github.io/monaco-editor/))
   with example programs whose explanations are ordinary Python comments, a Run button that runs the whole file, an
   output area (text, Plotly figures, images, `input()`), a Terminal tab and the Reynard panel. Meant for newcomers.
 * **JupyterLab** (`lab/index.html?path=reynard_the_robot.ipynb`, linked from the demo page): the tutorial notebook in
   JupyterLite, with a JupyterLab terminal and file browser.
+* **UR5e page** (`sandbox/ur5e.html`, [web/ur5e.html](web/ur5e.html), linked from the demo page): the same editor with
+  a simulated UR5e robot, vacuum gripper and overhead camera that use the Robot Raconteur **standard types**, shown in
+  a three.js 3D view. Its notebook is `lab/index.html?path=ur5e_robot.ipynb`. See [UR5e page](#ur5e-page).
 
 Python, Robot Raconteur and Reynard run in a small 32-bit Alpine Linux virtual machine, emulated by
 [v86](https://github.com/copy/v86) in WebAssembly. Inside the guest, threads work normally, so the regular RR Python
@@ -73,11 +77,19 @@ scripts/assemble_web.sh     # (again, to pick up web changes)
 scripts/build_lite.sh       # kernel extension + JupyterLite site              -> build/lite (sandbox assets in build/lite/sandbox)
 ```
 
+The UR5e page needs two more steps (also in `build_all.sh`):
+
+```sh
+scripts/build_ur5e_scene.sh            # UR5e cell glTF scene (tesseract, native x86_64)  -> build/ur5e_scene
+PROFILE=ur5e scripts/build_state.sh    # UR5e snapshot                                     -> build/web/images/rrsandbox-ur5e-state.bin.zst
+```
+
 `scripts/build_all.sh` runs all of these steps in order. The wheel and OpenBLAS steps are skipped if their outputs already exist.
 
-Serve `build/lite` from any static web server. The site root is the demo page: `build_lite.sh` serves
-`sandbox/index.html` there with a `<base href="./sandbox/">`, and keeps the config block of JupyterLite's root page
-that the JupyterLab app reads. `build/web` on its own works too (demo page without the JupyterLab link). No special
+Serve `build/lite` from any static web server. The site root is the menu: `build_lite.sh` writes
+[jupyterlite/home/index.html](jupyterlite/home/index.html) there, keeping the config block of JupyterLite's root page
+that the JupyterLab app reads. The menu's screenshots in `jupyterlite/home/screenshots/` are committed; remake them
+from a built site with `scripts/run_tests.sh tests/make_screenshots.py chromium`. `build/web` on its own works too (demo page without the JupyterLab link). No special
 headers (COOP/COEP) are needed.
 
 ## Deploy
@@ -96,42 +108,70 @@ the site's data, so ship major tutorial changes under a new file name.
 The tests run in a podman Playwright container that serves the site on the container's own loopback:
 
 ```sh
-scripts/run_tests.sh tests/test_app.py chromium          # demo page at the root of build/lite
+scripts/run_tests.sh tests/test_app.py chromium          # site root menu, then the Reynard demo page
 scripts/run_tests.sh tests/test_standalone.py chromium
 scripts/run_tests.sh tests/test_lite.py chromium
+scripts/run_tests.sh tests/test_ur5e.py chromium         # UR5e page (ONLY=camera,gripper runs a subset)
+HEADED=1 scripts/run_tests.sh tests/test_ur5e.py firefox  # Firefox needs a (virtual) display for WebGL
+scripts/run_ur5e_native_test.sh                          # UR5e simulation without the emulator (fast)
+SITE_DIR=/work/build/web scripts/run_tests.sh tests/ur5e_panel_probe.py chromium   # 3D panel alone
 SUBPATH=demo scripts/run_tests.sh tests/test_lite.py chromium   # site served under /demo/
 ```
 
-## Status and measurements
+## Status
 
 The automated tests pass in **Chromium, Firefox and WebKit**: the demo page (all examples, plotly, `input()`,
 events and Stop, terminal, restart), the standalone page, and JupyterLite (tutorial notebook, plotly and matplotlib figures, Reynard panel events, file sync, `input()`, terminal, kernel
-restart). All numbers below come from a local static server.
+restart). The UR5e page tests pass in Chromium and Firefox.
 
-| | Chromium | Firefox | WebKit |
-|---|---|---|---|
-| Snapshot restore to kernel ready (standalone) | 1.3 s | 2.1 s | 3.7 s |
-| `RRN.ConnectService` to Reynard | 1.6–1.9 s | 1.0 s | 1.3 s |
-| Simple property read (`c.robot_position`) | 60–76 ms | 46 ms | 39 ms |
-| JupyterLite page load to idle kernel | 4.1 s | 5.6 s | 8.2 s |
-| Tutorial notebook, all cells (includes one matplotlib figure) | 50 s | 52 s | 53 s |
-| Plotly figure (drawn by plotly.js in the page) | 0.4–0.6 s | 0.5 s | 0.6 s |
-| Same figure with matplotlib (drawn in the guest) | 22 s | 37 s | 34 s |
-| Kernel restart (restores the snapshot) | 2.0 s | 3.1 s | 4.4 s |
-| Demo page: load to ready | 1.4 s | 1.8 s | 3.6 s |
-| Demo page: run the tutorial example (includes 3.5 s of `sleep`) | 6–10 s | 6 s | 8 s |
-| Demo page: Run of a short program that raises an error | 0.9 s | | |
-| Demo page: Restart | 1.5 s | 1.7 s | 3.1 s |
+Download: v86 2 MB, one snapshot ~50–60 MB per page, guest files fetched lazily (110 MB in total, most never loaded).
 
-Further numbers, measured in Chromium:
+## UR5e page
 
-| | |
-|---|---|
-| Kernel channel round trip (ping) | 10–40 ms |
-| Trivial cell (`1`) | 0.3–0.7 s (IPython overhead: emulated CPython runs ~50–100× slower than native) |
-| Interrupt a `time.sleep` loop / a busy loop | ~6 s / ~1.6 s (KeyboardInterrupt traceback formatting) |
-| Cold boot without the snapshot | ~6 min |
-| Download | v86 2 MB, snapshot ~50 MB, guest files fetched lazily (110 MB in total, most never loaded) |
+The UR5e page shows the Robot Raconteur standard robotics types with a work cell modeled on
+[robotraconteur_training_sim](https://github.com/robotraconteur-contrib/robotraconteur_training_sim), but without
+Gazebo. It uses the same guest image as the Reynard page, restored from its own snapshot, in which
+[guest/ur5e_sandbox.py](guest/ur5e_sandbox.py) runs instead of Reynard. The ports, node names and service names match
+the training sim, so its example clients work with small changes:
+
+| Device | URL | Type |
+|---|---|---|
+| UR5e robot | `rr+tcp://localhost:52511?service=robot` | `com.robotraconteur.robotics.robot.Robot` |
+| Vacuum gripper | `rr+tcp://localhost:52521?service=gripper` | `com.robotraconteur.robotics.tool.Tool` |
+| Overhead camera | `rr+tcp://localhost:59823?service=camera` | `com.robotraconteur.imaging.Camera` |
+
+```
+ur5e.html (demo page: web/app/app.js with <body data-relay="ur5e" ...>)
+ ├─ UR5e panel iframe (web/ur5e/): three.js view, blocks, jog/teach controls, camera rendering
+ │      BroadcastChannel "rrsandbox-ur5e"  ◄──►  startUr5eBroadcastRelay() in bridge.js
+ └─ v86 guest, snapshot rrsandbox-ur5e-state.bin.zst
+     ur5e_sandbox.py (one process, three Robot Raconteur nodes sharing the simulated world)
+        robot   :52511  SimUR5e, a robotraconteur_abstract_robot AbstractRobot subclass
+        gripper :52521  vacuum gripper: close() picks the block touching the suction cup
+        camera  :59823  capture_frame / capture_frame_compressed / streaming pipes
+        relay   :29220  JSON lines: robot state and blocks to the page, camera requests, jog/gripper buttons
+```
+
+* **Robot driver.** `SimUR5e` implements the abstract robot's feedback and command hooks; the base class provides
+  jog, trajectory and position-command modes, the state wires and the trajectory generator. The joints move toward the
+  command at up to the joint velocity limits. The driver loop runs at 20 Hz (`UR5E_UPDATE_PERIOD`), slower than a real
+  driver, because of the emulated CPU. The robot info is [guest/ur5e/ur5e_robot_info.yml](guest/ur5e/ur5e_robot_info.yml);
+  its kinematic chain is checked against the UR5e URDF by `build_ur5e_scene.sh`.
+* **Camera.** The browser renders the camera images. The guest's camera service asks the page for a frame over the
+  relay; the panel renders the scene from the camera's frame with a second WebGL renderer and returns a JPEG.
+  `capture_frame()` decodes it with Pillow (encoding `rgb888`; `ImageUtil.image_to_array` returns it in OpenCV's BGR
+  order). The intrinsics come from the field of view in [guest/ur5e/cell.json](guest/ur5e/cell.json), which also
+  holds the camera pose, the gripper TCP and the blocks. The 3D panel must be open to capture images.
+* **3D view.** [web/ur5e/tesseract_viewer.js](web/ur5e/tesseract_viewer.js) is derived from the
+  [tesseract three.js viewer](https://github.com/johnwason/tesseract_visualization_threejs). The scene is a glTF made
+  by `tesseract_robotics_viewer` from the UR5e URDF of
+  [Universal_Robots_ROS2_Description](https://github.com/UniversalRobots/Universal_Robots_ROS2_Description) plus the
+  table, camera post and gripper in [tools/ur5e_scene/](tools/ur5e_scene/). The page sets the joint angles directly
+  and interpolates between the state messages (about 15 per second).
+* **Jog/teach panel.** Holding a jog button switches the robot from halt to jog mode and calls the driver's
+  `jog_joint`. The panel also turns the gripper on and off, halts, enables/disables, and resets the scene.
+* **JupyterLab.** The "Python (Robot Raconteur UR5e sandbox)" kernel uses the UR5e snapshot and opens the UR5e panel.
+  Each profile has its own virtual machine, so opening both notebooks in one JupyterLab tab runs two machines.
 
 ## Known issues and notes
 
