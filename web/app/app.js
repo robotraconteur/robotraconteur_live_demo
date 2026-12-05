@@ -31,6 +31,18 @@ const pageConfig = {
 const STORAGE_PREFIX = pageConfig.storage + ":file:";
 const STORAGE_CURRENT = pageConfig.storage + ":current";
 const STORAGE_LANG = pageConfig.storage + ":lang";
+const STORAGE_INTRO_HIDDEN = "rrdemo:intro-hidden";  // shared by the demo pages
+
+// "About this demo" dialog: the delays come from the emulation, not from Robot Raconteur. Shown on every load until
+// "Don't show this again" is checked.
+(function showIntro() {
+    const dialog = document.getElementById("intro");
+    if (!dialog || localStorage.getItem(STORAGE_INTRO_HIDDEN) === "1") return;
+    dialog.addEventListener("close", () => {
+        if (document.getElementById("intro-hide").checked) localStorage.setItem(STORAGE_INTRO_HIDDEN, "1");
+    });
+    dialog.showModal();
+})();
 const PLOTLY_MIME = "application/vnd.plotly.v1+json";
 
 // Languages, in menu order. monaco: editor language id; mime: download type; stop: Stop button tooltip.

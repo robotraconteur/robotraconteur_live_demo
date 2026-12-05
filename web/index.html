@@ -31,6 +31,24 @@
     <a id="home" class="page-link" href="../index.html" title="Choose a robot and an interface" hidden>All demos</a>
     <a id="jupyter" href="../lab/index.html?path=reynard_the_robot.ipynb" target="_blank" rel="noopener" hidden>Open in JupyterLab</a>
 </header>
+<dialog id="intro" aria-labelledby="intro-title">
+    <form method="dialog">
+        <h2 id="intro-title">About this demo</h2>
+        <p>Everything on this page runs inside your browser. A complete Linux computer is <strong>emulated in
+            software</strong> (with <a href="https://github.com/copy/v86" target="_blank" rel="noopener">v86</a>), and
+            it runs the robot simulation, Robot Raconteur and your programs. Nothing is installed on your computer and
+            no server runs your code.</p>
+        <p>The emulated computer is many times slower than a real one. <strong>The wait while the page starts, and the
+            delay before a program begins to run, are caused by the emulation, not by Robot Raconteur.</strong>
+            Starting Octave, TypeScript (Node.js) or Racket takes 10 to 60 seconds here; on a normal computer these
+            programs start in about a second, and Robot Raconteur itself runs much faster.</p>
+        <p class="intro-note">This demo is not reflective of real world Robot Raconteur performance.</p>
+        <div class="intro-buttons">
+            <label><input type="checkbox" id="intro-hide"> Don't show this again</label>
+            <button id="intro-ok" value="ok" autofocus>Got it</button>
+        </div>
+    </form>
+</dialog>
 <div id="notice">
     The examples run in a Linux virtual machine inside your browser: nothing is installed and no server runs your code.
     <em>This demo uses software emulation and is not reflective of real world Robot Raconteur performance.</em>

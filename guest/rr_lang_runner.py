@@ -167,7 +167,7 @@ def raw_pty():
 class Proc:
     """A child process on a pseudo terminal (stdin, stdout) with stderr on a pipe"""
 
-    def __init__(self, argv, env_extra=None):
+    def __init__(self, argv, env_extra=None, nice=0):
         self.master, slave = raw_pty()
         env = dict(BASE_ENV)
         env.update(env_extra or {})
@@ -175,6 +175,8 @@ class Proc:
             argv, stdin=slave, stdout=slave, stderr=subprocess.PIPE, cwd=WORK_DIR, env=env,
             start_new_session=True, close_fds=True)
         os.close(slave)
+        if nice:
+            self.set_priority(nice)
         self.stderr = self.popen.stderr.fileno()
         self.decoders = {self.master: codecs.getincrementaldecoder("utf-8")("replace"),
                          self.stderr: codecs.getincrementaldecoder("utf-8")("replace")}
@@ -221,6 +223,18 @@ class Proc:
     def alive(self):
         return self.popen.poll() is None
 
+    def set_priority(self, nice):
+        """Sets the nice value of every thread of the process (Linux schedules threads; new ones inherit it)"""
+        try:
+            tids = os.listdir(f"/proc/{self.popen.pid}/task")
+        except OSError:
+            tids = [str(self.popen.pid)]
+        for tid in tids:
+            try:
+                os.setpriority(os.PRIO_PROCESS, int(tid), nice)
+            except OSError:
+                pass
+
     def close(self):
         if self.alive():
             self.signal(signal.SIGKILL)
@@ -237,13 +251,21 @@ class Proc:
 
 
 class Prestarter:
-    """Keeps one ready process for a pre-started language"""
+    """Keeps one ready process for a pre-started language.
+
+    The process starts at the lowest CPU priority (nice 19): it usually starts while a program is running, and taking
+    the emulated CPU from that program (and from the robot simulation it talks to) makes it miss its timing; a
+    trajectory falls behind and the driver stops it. It gets normal priority when a Run is waiting for it."""
+
+    NICE = 19
 
     def __init__(self, lang, cfg):
         self.lang = lang
         self.cfg = cfg
         self.cond = threading.Condition()
         self.proc = None  # ready process
+        self.starting = None  # process being started
+        self.wanted = False  # a Run is waiting
         self.state = "idle"
         self.startup_output = ""
 
@@ -264,11 +286,15 @@ class Prestarter:
         router.send({"type": "lang_state", "lang": self.lang, "state": "starting"})
         t0 = time.monotonic()
         try:
-            proc = Proc(self.cfg["prestart"], self.cfg.get("env"))
+            proc = Proc(self.cfg["prestart"], self.cfg.get("env"), nice=self.NICE)
         except OSError as e:
             self.startup_output = str(e)
             self.set_state("failed")
             return
+        with self.cond:
+            self.starting = proc
+            if self.wanted:
+                proc.set_priority(0)
         buf = ""
         while True:
             chunks = proc.read_some(0.5)
@@ -280,12 +306,15 @@ class Prestarter:
                 self.startup_output = buf[-4000:]
                 log(f"{self.lang}: pre-start failed: {buf[-2000:]}")
                 proc.close()
+                with self.cond:
+                    self.starting = None
                 self.set_state("failed")
                 return
         # Anything printed after the marker belongs to the start-up too
         log(f"{self.lang}: ready in {time.monotonic() - t0:.1f} s")
         with self.cond:
             self.proc = proc
+            self.starting = None
         self.set_state("ready")
 
     def take(self, cancelled, timeout=600):
@@ -293,11 +322,17 @@ class Prestarter:
         self.start()
         deadline = time.monotonic() + timeout
         with self.cond:
+            self.wanted = True
+            if self.starting is not None:
+                self.starting.set_priority(0)  # a Run is waiting for it now
             while self.state == "starting" and time.monotonic() < deadline and not cancelled():
                 self.cond.wait(0.5)
             proc, self.proc = self.proc, None
+            self.wanted = False
             if proc is not None:
                 self.state = "idle"
+        if proc is not None:
+            proc.set_priority(0)
         return proc
 
     def wait_ready(self, timeout):

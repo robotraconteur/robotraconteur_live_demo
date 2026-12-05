@@ -95,6 +95,7 @@ def main():
             # A fresh context per page: no saved edits, and only one virtual machine at a time
             ctx = browser.new_context(viewport=VIEWPORT, device_scale_factor=SCALE)
             page = ctx.new_page()
+            page.add_init_script("localStorage.setItem('rrdemo:intro-hidden', '1')")  # skip the "About this demo" dialog
             page.on("pageerror", lambda e: print(f"[{name} pageerror] {e}"))
             make(page, base)
             path = f"{OUT}/{name}.jpg"

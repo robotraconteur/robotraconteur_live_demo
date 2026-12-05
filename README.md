@@ -177,9 +177,12 @@ ur5e.html (demo page: web/app/app.js with <body data-relay="ur5e" ...>)
 
 ## Other languages
 
-The Reynard demo page also has examples in **Octave**, **Lua**, **TypeScript** (Node.js) and **Racket**. The language
-menu next to the example menu picks the language; it only appears when the page has examples in more than one
-language. Each language has the tutorial, events and input examples.
+The Reynard and UR5e demo pages also have examples in **Octave**, **Lua**, **TypeScript** (Node.js) and **Racket**.
+The language menu next to the example menu picks the language; it only appears when the page has examples in more than
+one language. On the Reynard page each language has the tutorial, events and input examples; on the UR5e page, the
+tutorial, jog, joint trajectories, streaming position commands, the vacuum gripper and the camera (the image is analyzed
+but not shown: only Python displays images in the output). The UR5e gripper examples use joint angles computed with
+inverse kinematics in Python, because only Python has general_robotics_toolbox here.
 
 | Language | Robot Raconteur client | Runs as |
 |---|---|---|
@@ -226,7 +229,6 @@ demo page (app.js) ── LangClient, JSON lines over guest TCP :9102 ──► 
   check it (the TypeScript worker is not bundled).
 * **Racket.** Alpine's `racket` (Chez Scheme backend); the collection is linked and compiled with
   `raco setup --no-docs` when the image is built.
-* The UR5e page has only Python examples so far; its snapshot stops the language runner.
 
 **Measured** with `tests/test_languages.py` (headless, in the test container; Chromium / Firefox). The tutorial's
 first run uses the pre-started process from the snapshot; a second run right after it waits for the replacement to
@@ -251,6 +253,7 @@ scripts/build_octave.sh                                 # small Octave for Alpin
 LANGS="octave lua typescript racket" scripts/build_lang_modules.sh   # RR clients           -> build/lang_modules
 scripts/run_lang_native_test.sh [lang ...]               # the examples in an i386 container against Reynard (fast)
 scripts/run_tests.sh tests/test_languages.py chromium   # in the browser (ONLY=lua,octave runs a subset)
+scripts/run_tests.sh tests/test_ur5e_languages.py chromium   # the UR5e page
 ```
 
 [image/install_lang_runtimes.sh](image/install_lang_runtimes.sh) installs the build outputs, both in the guest image

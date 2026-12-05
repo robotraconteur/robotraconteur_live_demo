@@ -179,25 +179,27 @@ await run("import matplotlib.pyplot as plt\nplt.plot([0, 1], [0, 1])\nplt.title(
 await run("import plotly.graph_objects as go\nfig = go.Figure(go.Scatter(x=[0, 1], y=[0, 1]))\nfig.show()");
 await run("import time\nt = time.perf_counter()\ntry:\n    1/0\nexcept Exception:\n    pass\nprint('ok')");
 
-// Other languages (guest/rr_lang_runner.py): run a small client in each installed language once, and wait for the
-// pre-started processes (Octave), so the snapshot holds them ready. The UR5e page has only Python examples, so the
-// UR5e snapshot stops the language runner instead (saves the memory of the pre-started processes).
+// Other languages (guest/rr_lang_runner.py): run a small client in each installed language twice (connect to the
+// page's service and read a property), and wait for the pre-started processes, so the snapshot holds them ready.
+const [WARMUP_URL, WARMUP_PROP] = PROFILE === "ur5e"
+    ? ["rr+tcp://localhost:52511?service=robot", "speed_ratio"]
+    : ["rr+tcp://localhost:29200?service=reynard", "robot_position"];
 const LANG_WARMUP = {
-    octave: ["m", "c = RobotRaconteur.ConnectService('rr+tcp://localhost:29200?service=reynard');\n" +
-        "disp(c.robot_position');\nRobotRaconteur.DisconnectService(c);\n"],
+    octave: ["m", `c = RobotRaconteur.ConnectService('${WARMUP_URL}');\n` +
+        `disp(c.${WARMUP_PROP}');\nRobotRaconteur.DisconnectService(c);\n`],
     lua: ["lua", "local rr = require('robotraconteur')\n" +
-        "local c = rr.connectService('rr+tcp://localhost:29200?service=reynard')\n" +
-        "local p = c:getProperty('robot_position')\nprint(p[1], p[2])\nc:close()\n"],
+        `local c = rr.connectService('${WARMUP_URL}')\n` +
+        `print(c:getProperty('${WARMUP_PROP}'))\nc:close()\n`],
     typescript: ["mts", "import { RobotRaconteurNode } from 'robotraconteur';\n" +
         "import { TcpTransport } from 'robotraconteur-node';\n" +
         "const node = new RobotRaconteurNode();\nnode.registerTransport(new TcpTransport(node));\n" +
-        "const c = await node.connectService('rr+tcp://localhost:29200?service=reynard');\n" +
-        "console.log(await c.getProperty('robot_position'));\nawait node.shutdown();\n"],
+        `const c = await node.connectService('${WARMUP_URL}');\n` +
+        `console.log(await c.getProperty('${WARMUP_PROP}'));\nawait node.shutdown();\n`],
     racket: ["rkt", "#lang racket/base\n(require robotraconteur)\n" +
-        "(define c (rr-connect \"rr+tcp://localhost:29200?service=reynard\"))\n" +
-        "(displayln (rr-get c \"robot_position\"))\n(rr-close c)\n"],
+        `(define c (rr-connect "${WARMUP_URL}"))\n` +
+        `(displayln (rr-get c "${WARMUP_PROP}"))\n(rr-close c)\n`],
 };
-if (PROFILE === "reynard") {
+{
     await waitPort(9102, 30 * 60 * 1000);
     const lang = await LangClient.connect(emulator.network_adapter);
     log(`language runner: ${JSON.stringify(lang.languages)}`);
@@ -228,7 +230,7 @@ if (PROFILE === "reynard") {
     lang.conn.close();
     await run("import shutil\nshutil.rmtree('/root/work/.warmup', ignore_errors=True)");
 }
-if (PROFILE === "reynard") {
+{
     // Memory use in the snapshot (the pre-started processes take some), for the build log
     await run(String.raw`
 import os
@@ -245,8 +247,6 @@ for pid in filter(str.isdigit, os.listdir("/proc")):
 for rss, pid, cmd in sorted(rows, reverse=True)[:10]:
     print(f"{rss // 1024:5d} MB  {pid:>5}  {cmd}")
 `);
-} else {
-    emulator.serial0_send("rc-service rr-lang stop\n");
 }
 kernel.close();
 if (ur5eRelay) {

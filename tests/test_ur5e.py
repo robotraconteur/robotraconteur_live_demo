@@ -96,6 +96,7 @@ def main():
             opts["headless"] = False  # run under xvfb-run (scripts/run_tests.sh with HEADED=1)
         browser = getattr(p, browser_name).launch(**opts)
         page = browser.new_page(viewport={"width": 1700, "height": 1000})
+        page.add_init_script("localStorage.setItem('rrdemo:intro-hidden', '1')")  # skip the "About this demo" dialog
         page.on("console", lambda m: print(f"[console] {m.text}") if m.type == "error" or "rrdemo" in m.text else None)
         page.on("pageerror", lambda e: print(f"[pageerror] {e}"))
         t0 = time.time()

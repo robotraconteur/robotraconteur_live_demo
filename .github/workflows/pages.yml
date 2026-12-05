@@ -153,6 +153,7 @@ jobs:
           scripts/run_tests.sh tests/test_ur5e.py chromium
           scripts/run_tests.sh tests/test_lite.py chromium
           scripts/run_tests.sh tests/test_languages.py chromium
+          scripts/run_tests.sh tests/test_ur5e_languages.py chromium
 
       - name: Upload test screenshot
         if: always()
@@ -164,6 +165,7 @@ jobs:
             build/test_menu.png
             build/test_lite*.png
             build/test_languages.png
+            build/test_ur5e_languages.png
             build/test-output/*.png
           if-no-files-found: ignore
 
