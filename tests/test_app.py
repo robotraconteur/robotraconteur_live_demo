@@ -92,7 +92,7 @@ def main():
         # The "About this demo" dialog explains the emulation delays; "Don't show this again" is remembered
         intro = page.locator("#intro")
         expect(intro).to_be_visible(timeout=60000)
-        expect(intro).to_contain_text("caused by the emulation, not by Robot Raconteur")
+        expect(intro).to_contain_text("does not represent the real-world performance of Robot Raconteur")
         page.check("#intro-hide")
         page.click("#intro-ok")
         expect(intro).to_be_hidden()
