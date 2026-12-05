@@ -1,20 +1,21 @@
 # Build the whole sandbox (Robot Raconteur wheel, OpenBLAS, guest image, v86 snapshot, JupyterLite site) with
-# podman, run the browser test, and publish build/lite to GitHub Pages.
+# podman, run the browser tests, and publish build/lite to GitHub Pages. Every branch is built and tested; only main
+# is published.
 name: Build and deploy to GitHub Pages
 
 on:
   push:
-    branches: [main]
+    branches: ['**']
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
+# main: one run at a time, never cancelled (a deployment may be in progress). Other branches: a new push cancels the
+# branch's previous run.
 concurrency:
-  group: pages
-  cancel-in-progress: false
+  group: ${{ github.ref == 'refs/heads/main' && 'pages' || format('build-{0}', github.ref) }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   # Sources built into the sandbox. Update these deliberately; the build caches are keyed on them.
@@ -108,18 +109,24 @@ jobs:
           name: test-screenshots
           path: |
             build/test_app.png
+            build/test_menu.png
             build/test_lite*.png
             build/test-output/*.png
           if-no-files-found: ignore
 
       - name: Upload the site
+        if: github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@v3
         with:
           path: build/lite
 
   deploy:
+    if: github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

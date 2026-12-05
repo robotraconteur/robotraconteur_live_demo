@@ -87,6 +87,7 @@ function setupCameras() {
     helperCamera.rotation.x = Math.PI;
     cameraLink.add(helperCamera);
     frustum = new THREE.CameraHelper(helperCamera);
+    frustum.visible = $("show-frustum").checked;   // off by default (the checkbox in index.html)
     viewer.scene.add(frustum);
     viewer.beforeRender.push(() => frustum.update());
 }
