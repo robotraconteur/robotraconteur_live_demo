@@ -116,36 +116,13 @@ SITE_DIR=/work/build/web scripts/run_tests.sh tests/ur5e_panel_probe.py chromium
 SUBPATH=demo scripts/run_tests.sh tests/test_lite.py chromium   # site served under /demo/
 ```
 
-## Status and measurements
+## Status
 
 The automated tests pass in **Chromium, Firefox and WebKit**: the demo page (all examples, plotly, `input()`,
 events and Stop, terminal, restart), the standalone page, and JupyterLite (tutorial notebook, plotly and matplotlib figures, Reynard panel events, file sync, `input()`, terminal, kernel
-restart). All numbers below come from a local static server.
+restart). The UR5e page tests pass in Chromium and Firefox.
 
-| | Chromium | Firefox | WebKit |
-|---|---|---|---|
-| Snapshot restore to kernel ready (standalone) | 1.3 s | 2.1 s | 3.7 s |
-| `RRN.ConnectService` to Reynard | 1.6–1.9 s | 1.0 s | 1.3 s |
-| Simple property read (`c.robot_position`) | 60–76 ms | 46 ms | 39 ms |
-| JupyterLite page load to idle kernel | 4.1 s | 5.6 s | 8.2 s |
-| Tutorial notebook, all cells (includes one matplotlib figure) | 50 s | 52 s | 53 s |
-| Plotly figure (drawn by plotly.js in the page) | 0.4–0.6 s | 0.5 s | 0.6 s |
-| Same figure with matplotlib (drawn in the guest) | 22 s | 37 s | 34 s |
-| Kernel restart (restores the snapshot) | 2.0 s | 3.1 s | 4.4 s |
-| Demo page: load to ready | 1.4 s | 1.8 s | 3.6 s |
-| Demo page: run the tutorial example (includes 3.5 s of `sleep`) | 6–10 s | 6 s | 8 s |
-| Demo page: Run of a short program that raises an error | 0.9 s | | |
-| Demo page: Restart | 1.5 s | 1.7 s | 3.1 s |
-
-Further numbers, measured in Chromium:
-
-| | |
-|---|---|
-| Kernel channel round trip (ping) | 10–40 ms |
-| Trivial cell (`1`) | 0.3–0.7 s (IPython overhead: emulated CPython runs ~50–100× slower than native) |
-| Interrupt a `time.sleep` loop / a busy loop | ~6 s / ~1.6 s (KeyboardInterrupt traceback formatting) |
-| Cold boot without the snapshot | ~6 min |
-| Download | v86 2 MB, snapshot ~50 MB, guest files fetched lazily (110 MB in total, most never loaded) |
+Download: v86 2 MB, one snapshot ~50–60 MB per page, guest files fetched lazily (110 MB in total, most never loaded).
 
 ## UR5e page
 
