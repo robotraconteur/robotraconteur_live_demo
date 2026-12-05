@@ -57,6 +57,8 @@ GRIPPER_PORT = int(os.environ.get("UR5E_GRIPPER_PORT", "52521"))
 CAMERA_PORT = int(os.environ.get("UR5E_CAMERA_PORT", "59823"))
 # The emulated CPU is 50-100x slower than a real one: run the driver loop slower than a real driver (100-500 Hz)
 UPDATE_PERIOD = float(os.environ.get("UR5E_UPDATE_PERIOD", "0.05"))
+# The driver's clock moves at most this much between two readings, so the robot pauses when the emulator stalls
+MAX_CLOCK_STEP = float(os.environ.get("UR5E_MAX_CLOCK_STEP", "0.1"))
 STATE_PERIOD = float(os.environ.get("UR5E_STATE_PERIOD", "0.066"))
 CAPTURE_TIMEOUT = float(os.environ.get("UR5E_CAPTURE_TIMEOUT", "10"))
 HOME_Q = np.array([0.0, -1.5708, 1.5708, -1.5708, -1.5708, 0.0])
@@ -199,6 +201,9 @@ class SimUR5e(AbstractRobot):
     """A simulated UR5e. The joints move toward the command at up to the joint velocity limits."""
 
     def __init__(self, robot_info, node, world):
+        self._clock_lock = threading.Lock()
+        self._clock_real = None
+        self._clock = 0.0
         super().__init__(robot_info, 6, node=node)
         self._uses_homing = False
         self._has_position_command = True
@@ -216,6 +221,20 @@ class SimUR5e(AbstractRobot):
         self._v_max = np.array([j.joint_limits.velocity for j in robot_info.joint_info])
         self._flange = rox.fwdkin(self._rox_robots[0], self._sim_q)
         self.timestep_stats = []
+
+    def _perf_counter(self):
+        """The driver's clock: AbstractRobot takes every time (loop, trajectories, jogs, timeouts) from here.
+
+        It follows the real clock, but moves at most MAX_CLOCK_STEP between two readings. When the emulated machine
+        stalls (a slow or busy host), the robot and its trajectory pause together. With the real clock the trajectory
+        time would run on while the simulated joints stand still, and the trajectory would fail its tolerance check
+        ("Trajectory tolerance failure") after a stall of about a quarter second."""
+        with self._clock_lock:
+            real = time.perf_counter()
+            if self._clock_real is not None:
+                self._clock += min(real - self._clock_real, MAX_CLOCK_STEP)
+            self._clock_real = real
+            return self._clock
 
     def _run_timestep(self, now):
         t0 = time.perf_counter()
