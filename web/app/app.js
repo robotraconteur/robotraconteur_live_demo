@@ -41,7 +41,6 @@ const LANGS = {
     lua: { name: "Lua", monaco: "lua", mime: "text/x-lua", stop: "Stop the running program" },
     typescript: { name: "TypeScript", monaco: "typescript", mime: "text/typescript", stop: "Stop the running program" },
     racket: { name: "Racket", monaco: "scheme", mime: "text/x-racket", stop: "Stop the running program" },
-    cpp: { name: "C++", monaco: "cpp", mime: "text/x-c++src", stop: "Stop the running program" },
 };
 registerOctave(monaco);
 

@@ -91,7 +91,7 @@ def reynard_talk(text):
     return send
 
 
-EXT = {"octave": "m", "lua": "lua", "typescript": "mts", "racket": "rkt", "cpp": "cpp"}
+EXT = {"octave": "m", "lua": "lua", "typescript": "mts", "racket": "rkt"}
 
 
 def main():
