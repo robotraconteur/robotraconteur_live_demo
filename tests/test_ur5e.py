@@ -89,7 +89,12 @@ def main():
     browser_name = sys.argv[1] if len(sys.argv) > 1 else "chromium"
     site_page = "sandbox/ur5e.html" if os.path.isdir(os.path.join(SITE, "sandbox")) else "ur5e.html"
     with sync_playwright() as p:
-        browser = getattr(p, browser_name).launch()
+        # Headless Firefox has no WebGL unless forced (software rendering)
+        prefs = {"webgl.force-enabled": True, "webgl.disabled": False} if browser_name == "firefox" else None
+        opts = {"firefox_user_prefs": prefs} if prefs else {}
+        if os.environ.get("HEADED") == "1":
+            opts["headless"] = False  # run under xvfb-run (scripts/run_tests.sh with HEADED=1)
+        browser = getattr(p, browser_name).launch(**opts)
         page = browser.new_page(viewport={"width": 1700, "height": 1000})
         page.on("console", lambda m: print(f"[console] {m.text}") if m.type == "error" or "rrdemo" in m.text else None)
         page.on("pageerror", lambda e: print(f"[pageerror] {e}"))

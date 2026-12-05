@@ -34,7 +34,12 @@ def main():
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{PORT}/"
     with sync_playwright() as p:
-        browser = getattr(p, browser_name).launch()
+        # Headless Firefox has no WebGL unless forced (software rendering)
+        prefs = {"webgl.force-enabled": True, "webgl.disabled": False} if browser_name == "firefox" else None
+        opts = {"firefox_user_prefs": prefs} if prefs else {}
+        if os.environ.get("HEADED") == "1":
+            opts["headless"] = False  # run under xvfb-run (scripts/run_tests.sh with HEADED=1)
+        browser = getattr(p, browser_name).launch(**opts)
         ctx = browser.new_context(viewport={"width": 900, "height": 800})
         panel = ctx.new_page()
         panel.on("console", lambda m: print("panel:", m.text) if m.type in ("error", "warning") else None)

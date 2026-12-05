@@ -15,6 +15,7 @@ from RobotRaconteurCompanion.Util.RobotUtil import RobotUtil
 import general_robotics_toolbox as rox
 from general_robotics_toolbox.general_robotics_toolbox_invkin import ur_invkin
 import numpy as np
+import time
 
 robot = RRN.ConnectService('rr+tcp://localhost:52511?service=robot')
 gripper = RRN.ConnectService('rr+tcp://localhost:52521?service=gripper')
@@ -44,6 +45,7 @@ def move_cup_to(position, yaw=0.0, speed=1.0):
 
 
 def gripper_state():
+    time.sleep(0.3)  # the tool_state wire updates 10 times per second: wait for a fresh value
     f = gripper.tool_state.PeekInValue()[0].tool_state_flags
     names = [n for n in ("opened", "closed", "gripping", "missed") if f & tool_flags[n]]
     return ", ".join(names)
