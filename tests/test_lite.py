@@ -1,7 +1,7 @@
 """End-to-end test of the JupyterLite site (build/lite) with the rr-v86 kernel, in headless Chromium.
 
 Opens the Reynard tutorial notebook, runs all cells and checks the outputs, the Reynard GUI panel and a GUI message
-event. Runs in the podman test container (scripts/run_tests.sh tests/test_lite.py); the site is served on the
+event. Then opens the UR5e notebook (its own kernel and snapshot), runs it and checks the UR5e 3D panel. Runs in the podman test container (scripts/run_tests.sh tests/test_lite.py); the site is served on the
 container's own loopback interface.
 """
 
@@ -51,11 +51,12 @@ JS_NOTEBOOK = """(() => {
     return null;
 })()"""
 
-JS_KERNEL_IDLE = """() => {
+JS_KERNEL_IDLE_NAMED = """(name) => {
     const w = """ + JS_NOTEBOOK + """;
     const k = w && w.sessionContext && w.sessionContext.session && w.sessionContext.session.kernel;
-    return !!k && k.status === 'idle' && k.name === 'python-rr-v86';
+    return !!k && k.status === 'idle' && k.name === name;
 }"""
+JS_KERNEL_IDLE = "() => (" + JS_KERNEL_IDLE_NAMED + ")('python-rr-v86')"
 
 JS_ALL_EXECUTED = """() => {
     const prompts = [...document.querySelectorAll('.jp-Notebook .jp-CodeCell .jp-InputPrompt')]
@@ -82,6 +83,59 @@ JS_TERM_RUN = """async (cmd) => {
     }
     session.send({type: 'stdin', content: [cmd + '\\r']});
 }"""
+
+
+JS_MODEL_OUTPUTS = """() => {
+    const w = """ + JS_NOTEBOOK + """;
+    const res = [];
+    for (const cell of w.content.model.cells) {
+        if (cell.type !== 'code') continue;
+        for (let i = 0; i < cell.outputs.length; i++) {
+            const o = cell.outputs.get(i).toJSON();
+            if (o.output_type === 'stream') res.push(Array.isArray(o.text) ? o.text.join('') : o.text);
+            else if (o.output_type === 'error') res.push('Error: ' + o.ename + ': ' + o.evalue);
+            else if (o.data && o.data['text/plain']) res.push(String(o.data['text/plain']));
+            if (o.data && o.data['image/png']) res.push('<image/png>');
+            if (o.data && o.data['application/vnd.plotly.v1+json']) res.push('<plotly>');
+        }
+    }
+    return res;
+}"""
+
+
+def test_ur5e_notebook(browser):
+    """The UR5e notebook starts the UR5e kernel, which opens the UR5e 3D panel (it renders the camera images)"""
+    page = browser.new_page(viewport={"width": 1600, "height": 1000})
+    page.on("console", lambda m: print(f"[ur5e console] {m.text}")
+            if "rr-v86" in m.text or "rrsandbox" in m.text or m.type == "error" else None)
+    page.on("pageerror", lambda e: print(f"[ur5e pageerror] {e}"))
+    t0 = time.time()
+    page.goto(f"http://127.0.0.1:{PORT}{BASE}lab/index.html?path=ur5e_robot.ipynb")
+    page.wait_for_function(JS_KERNEL_IDLE_NAMED, arg="python-rr-v86-ur5e", timeout=BOOT_TIMEOUT_MS, polling=1000)
+    print(f"UR5e kernel idle in {time.time() - t0:.1f} s")
+    panel = page.frame_locator("iframe[src*='ur5e/index.html']")
+    expect(panel.locator("#sandbox-status")).to_have_text("Connected", timeout=120000)
+    t = time.time()
+    page.evaluate("() => { const w = " + JS_NOTEBOOK + "; window.jupyterapp.shell.activateById(w.id); }")
+    page.evaluate("() => window.jupyterapp.commands.execute('notebook:run-all-cells')")
+    page.wait_for_function(JS_ALL_EXECUTED, timeout=10 * 60 * 1000, polling=1000)
+    print(f"UR5e notebook executed in {time.time() - t:.1f} s")
+    text = "\n".join(page.evaluate(JS_MODEL_OUTPUTS))
+    print(text)
+    assert "Error" not in text and "Traceback" not in text, text
+    assert "UR5e" in text and "(480, 640, 3)" in text and "<plotly>" in text, text
+    frame = page.frame(url=lambda u: "ur5e/index.html" in u)
+    pos = frame.evaluate("""() => {
+        const m = window.ur5ePanel.blocks.get('green_block');
+        const p = new m.position.constructor();
+        m.getWorldPosition(p);
+        return [p.x, -p.z, p.y];
+    }""")
+    print("green block at", [round(v, 3) for v in pos])
+    assert abs(pos[0] - 0.40) < 0.01 and abs(pos[1] + 0.10) < 0.01 and abs(pos[2] - 0.025) < 0.005, pos
+    page.screenshot(path="/work/build/test_lite_ur5e.png")
+    page.close()
+    print("UR5e notebook ok")
 
 
 def term_wait(page, text, timeout=120000):
@@ -274,6 +328,8 @@ def main():
         term_wait(page, "after-21")
         print("terminal after restart ok")
         page.screenshot(path="/work/build/test_lite.png")
+        page.close()
+        test_ur5e_notebook(browser)
         browser.close()
     print("ALL TESTS PASSED")
 
