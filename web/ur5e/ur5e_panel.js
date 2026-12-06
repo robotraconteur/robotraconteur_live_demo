@@ -1,10 +1,11 @@
-// UR5e work cell panel: draws the simulated cell (guest/ur5e_sandbox.py) with three.js, renders the overhead camera
-// images that the guest's camera service asks for, and provides jog/teach controls.
+// UR5e work cell panel: draws the simulated cell (ur5e_sim.py) with three.js, renders the overhead camera images
+// that the simulation's camera service asks for, and provides jog/teach controls.
 //
-// Messages travel over the BroadcastChannel "rrsandbox-ur5e" to the page that runs the v86 sandbox, which relays
-// them to and from the guest (startUr5eBroadcastRelay in rrsandbox/bridge.js). See ur5e_sandbox.py for the events.
+// Messages go through transport.js, over the BroadcastChannel "rrsandbox-ur5e" to the page that runs the v86
+// sandbox. See ur5e_sim.py for the events.
 
 import { TesseractViewer, THREE } from "./tesseract_viewer.js";
+import { openTransport } from "./transport.js";
 
 const CHANNEL = "rrsandbox-ur5e";
 const JOINTS = ["shoulder_pan_joint", "shoulder_lift_joint", "elbow_joint", "wrist_1_joint", "wrist_2_joint",
@@ -14,8 +15,8 @@ const LIMITS_DEG = [360, 360, 180, 360, 360, 360];
 const HOME_Q = [0, -1.5708, 1.5708, -1.5708, -1.5708, 0];
 
 const $ = (id) => document.getElementById(id);
-const bc = new BroadcastChannel(CHANNEL);
-const send = (event, data) => bc.postMessage(data === undefined ? { event } : { event, data });
+let transport = null;
+const send = (event, data) => transport?.send(data === undefined ? { event } : { event, data });
 
 let cell = null;
 let viewer = null;
@@ -26,7 +27,7 @@ let captureRenderer = null;
 let captureCamera = null;
 const blocks = new Map();   // name -> mesh
 
-// Joint display: interpolate between state messages (the guest sends ~15 per second)
+// Joint display: interpolate between state messages (the simulation sends 15-30 per second)
 let shownQ = HOME_Q.slice();
 let fromQ = HOME_Q.slice();
 let targetQ = HOME_Q.slice();
@@ -151,7 +152,7 @@ function onCapture(d) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// State from the guest
+// State from the simulation
 
 function onState(s) {
     const now = performance.now();
@@ -170,7 +171,7 @@ function onState(s) {
         attachedName = attached;
         if (prev && prev.parent !== viewer.rootEnv) viewer.rootEnv.attach(prev);
         if (mesh && s.blocks) {
-            // Place the block where the guest says, at the guest's joint angles, then let it ride on the gripper
+            // Place the block where the simulation says, at its joint angles, then let it ride on the gripper
             fromQ = targetQ.slice();
             applyJoints(now);
             const b = s.blocks.find((x) => x.name === attached);
@@ -302,13 +303,12 @@ async function main() {
     })));
     window.ur5ePanel = { viewer, blocks, get q() { return shownQ.slice(); }, get state() { return lastState; } };
 
-    bc.onmessage = (ev) => {
-        const msg = ev.data;
-        if (!msg) return;
+    transport = await openTransport(CHANNEL);
+    transport.onmessage = (msg) => {
         switch (msg.event) {
             case "sandbox_ready": {
                 const st = $("sandbox-status");
-                st.textContent = msg.data ? "Connected" : "Waiting for robot sandbox...";
+                st.textContent = msg.data ? "Connected" : "Waiting for the robot simulation...";
                 st.classList.toggle("ready", !!msg.data);
                 break;
             }

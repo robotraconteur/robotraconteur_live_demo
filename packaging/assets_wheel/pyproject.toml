@@ -1,0 +1,32 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "robotraconteur-mini-training-sim-assets"
+dynamic = ["version"]
+description = "Web assets (three.js panel and UR5e scene) for the Robot Raconteur mini training simulator"
+readme = "README.md"
+requires-python = ">=3.9"
+license = "Apache-2.0 AND MIT AND BSD-3-Clause"
+license-files = ["LICENSE", "LICENSES/*"]
+authors = [{ name = "Wason Technology, LLC" }]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: JavaScript",
+    "Topic :: Scientific/Engineering",
+]
+
+[project.urls]
+Homepage = "https://github.com/robotraconteur/robotraconteur_live_demo"
+Source = "https://github.com/robotraconteur/robotraconteur_live_demo/tree/main/packaging/assets_wheel"
+"Simulator" = "https://github.com/robotraconteur/robotraconteur-mini-training-sim"
+
+[tool.hatch.version]
+path = "robotraconteur_mini_training_sim_assets/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["robotraconteur_mini_training_sim_assets"]
+
+[tool.hatch.build.targets.sdist]
+exclude = ["/dist"]
