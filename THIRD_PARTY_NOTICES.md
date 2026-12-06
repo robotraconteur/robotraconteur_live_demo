@@ -21,6 +21,11 @@ the following third-party software under its own license.
 | Tesseract three.js viewer: `web/ur5e/tesseract_viewer.js` is derived from its `resources/static/app.js` | Apache-2.0 | https://github.com/johnwason/tesseract_visualization_threejs |
 | UR5e meshes in the UR5e scene (`ur5e/ur5e_scene.glb`), converted by `scripts/build_ur5e_scene.sh` from Universal_Robots_ROS2_Description | BSD-3-Clause | https://github.com/UniversalRobots/Universal_Robots_ROS2_Description |
 
+The PyPI package `robotraconteur-mini-training-sim-assets` (built by `scripts/build_assets_wheel.sh`) contains the
+UR5e panel and these three of the components above: three.js (only the modules the panel loads), the tesseract
+three.js viewer code in `tesseract_viewer.js`, and the UR5e meshes in `ur5e_scene.glb`. Their license texts are in
+the package's `LICENSES/` folder.
+
 ## In the virtual machine image
 
 The virtual machine is built from [Alpine Linux](https://alpinelinux.org/) 3.24 (i386) packages, including the

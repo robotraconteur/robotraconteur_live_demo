@@ -364,7 +364,7 @@ class SimVacuumGripper:
         info = self._isoch_info_type()
         info.update_rate = 1.0 / 0.1
         info.max_downsample = 100
-        info.isoch_epoch = self._dt.TimeSpec3Now()
+        info.isoch_epoch = self._dt.TimeSpec2Now(self._tool_info.device_info)
         return info
 
     @property
@@ -572,7 +572,7 @@ class SimCamera:
         info = self._isoch_info_type()
         info.update_rate = 1.0 / self.stream_period
         info.max_downsample = 100
-        info.isoch_epoch = self._dt.TimeSpec3Now()
+        info.isoch_epoch = self._dt.TimeSpec2Now(self._camera_info.device_info)
         return info
 
     @property

@@ -1,0 +1,79 @@
+# Build the robotraconteur-mini-training-sim-assets wheel (the UR5e panel and scene for the Robot Raconteur mini
+# training simulator, examples/mini_training_sim in the Robot Raconteur repository). A tag assets-v<version> publishes
+# it to PyPI with trusted publishing; the tag must match __version__ in packaging/assets_wheel.
+name: Assets wheel
+
+on:
+  push:
+    branches: ['**']
+    tags: ['assets-v*']
+    paths:
+      - .github/workflows/assets_wheel.yml
+      - packaging/assets_wheel/**
+      - scripts/build_assets_wheel.sh
+      - scripts/build_ur5e_scene.sh
+      - tools/ur5e_scene/**
+      - guest/ur5e/**
+      - web/ur5e/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the UR5e scene and the wheel
+        run: |
+          podman --version
+          scripts/build_assets_wheel.sh
+
+      - name: Check the tag matches the package version
+        if: startsWith(github.ref, 'refs/tags/assets-v')
+        run: |
+          version=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' \
+            packaging/assets_wheel/robotraconteur_mini_training_sim_assets/__init__.py)
+          if [ "assets-v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match package version $version" >&2
+            exit 1
+          fi
+
+      - name: Check the wheel
+        run: |
+          python3 -m venv /tmp/venv
+          /tmp/venv/bin/pip install -q build/assets_wheel/dist/*.whl
+          /tmp/venv/bin/python -c '
+          import robotraconteur_mini_training_sim_assets as a
+          w = a.web_dir()
+          for f in ["index.html", "ur5e_panel.js", "transport.js", "ur5e_scene.glb",
+                    "vendor/three/build/three.module.js"]:
+              assert w.joinpath(f).is_file(), f
+          assert a.cell()["camera"]["width"] > 0
+          print("ok", a.__version__)
+          '
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: assets-wheel
+          path: build/assets_wheel/dist/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/assets-v')
+    runs-on: ubuntu-24.04
+    environment:
+      name: pypi
+      url: https://pypi.org/project/robotraconteur-mini-training-sim-assets/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: assets-wheel
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
