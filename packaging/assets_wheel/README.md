@@ -10,7 +10,8 @@ Compiled web assets for the Robot Raconteur mini training simulator
 * `cell.json`: the work cell description shared by the simulation and the panel
 * the three.js r153 modules the panel loads
 
-This package contains no simulation code. It is installed as a dependency of `robotraconteur-mini-training-sim`.
+This package contains no simulation code. It is installed as a dependency of `robotraconteur-mini-training-sim`,
+which draws the work cell with Qt Quick 3D from `ur5e_scene.glb` and `cell.json`.
 
 ```python
 from robotraconteur_mini_training_sim_assets import web_dir, cell

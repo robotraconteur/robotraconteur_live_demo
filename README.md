@@ -178,20 +178,19 @@ ur5e.html (demo page: web/app/app.js with <body data-relay="ur5e" ...>)
 
 ### Desktop simulator assets
 
-The same panel and scene run in the Robot Raconteur mini training simulator
+The Robot Raconteur mini training simulator
 ([examples/mini_training_sim](https://github.com/robotraconteur/robotraconteur/tree/master/examples/mini_training_sim)
-in the Robot Raconteur repository), a desktop version of this work cell in a Qt WebEngine window. Its compiled files
-ship as the PyPI package `robotraconteur-mini-training-sim-assets`, built here so the Robot Raconteur repository holds
-no binaries:
+in the Robot Raconteur repository), a desktop version of this work cell drawn with Qt Quick 3D, uses the same scene
+(`ur5e_scene.glb`) and work cell layout (`cell.json`). They ship as the PyPI package
+`robotraconteur-mini-training-sim-assets`, built here so the Robot Raconteur repository holds no binaries:
 
 ```sh
 scripts/build_assets_wheel.sh   # wheel and sdist (builds the scene first if needed)  -> build/assets_wheel/dist
 ```
 
 The package sources are in [packaging/assets_wheel/](packaging/assets_wheel/); the script adds the panel from
-`web/ur5e/`, `guest/ur5e/cell.json`, the scene and the three.js modules the panel loads. The panel reaches the
-simulation through [web/ur5e/transport.js](web/ur5e/transport.js): QWebChannel in the desktop window, the
-BroadcastChannel here. The [assets_wheel.yml](.github/workflows/assets_wheel.yml) workflow builds the package when
+`web/ur5e/`, `guest/ur5e/cell.json`, the scene and the three.js modules the panel loads. The
+[assets_wheel.yml](.github/workflows/assets_wheel.yml) workflow builds the package when
 these files change, and publishes it to PyPI (trusted publishing, `pypi` environment) for a tag `assets-v<version>`
 that matches `__version__` in `packaging/assets_wheel/robotraconteur_mini_training_sim_assets/__init__.py`.
 

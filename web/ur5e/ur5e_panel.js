@@ -1,8 +1,8 @@
 // UR5e work cell panel: draws the simulated cell (ur5e_sim.py) with three.js, renders the overhead camera images
 // that the simulation's camera service asks for, and provides jog/teach controls.
 //
-// Messages go through transport.js: QWebChannel in the mini_training_sim desktop app, or the BroadcastChannel
-// "rrsandbox-ur5e" to the page that runs the v86 sandbox. See ur5e_sim.py for the events.
+// Messages go through transport.js, over the BroadcastChannel "rrsandbox-ur5e" to the page that runs the v86
+// sandbox. See ur5e_sim.py for the events.
 
 import { TesseractViewer, THREE } from "./tesseract_viewer.js";
 import { openTransport } from "./transport.js";
