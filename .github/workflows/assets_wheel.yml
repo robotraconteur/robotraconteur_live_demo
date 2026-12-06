@@ -1,6 +1,6 @@
 # Build the robotraconteur-mini-training-sim-assets wheel (the UR5e panel and scene for the Robot Raconteur mini
-# training simulator, examples/mini_training_sim in the Robot Raconteur repository). A tag assets-v<version> publishes
-# it to PyPI with trusted publishing; the tag must match __version__ in packaging/assets_wheel.
+# training simulator, https://github.com/robotraconteur/robotraconteur-mini-training-sim). A tag assets-v<version>
+# publishes it to PyPI with trusted publishing; the tag must match __version__ in packaging/assets_wheel.
 name: Assets wheel
 
 on:

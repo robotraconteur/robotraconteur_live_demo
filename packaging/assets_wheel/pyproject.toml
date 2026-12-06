@@ -20,7 +20,7 @@ classifiers = [
 [project.urls]
 Homepage = "https://github.com/robotraconteur/robotraconteur_live_demo"
 Source = "https://github.com/robotraconteur/robotraconteur_live_demo/tree/main/packaging/assets_wheel"
-"Simulator" = "https://github.com/robotraconteur/robotraconteur/tree/master/examples/mini_training_sim"
+"Simulator" = "https://github.com/robotraconteur/robotraconteur-mini-training-sim"
 
 [tool.hatch.version]
 path = "robotraconteur_mini_training_sim_assets/__init__.py"

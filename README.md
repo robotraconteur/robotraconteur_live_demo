@@ -178,11 +178,10 @@ ur5e.html (demo page: web/app/app.js with <body data-relay="ur5e" ...>)
 
 ### Desktop simulator assets
 
-The Robot Raconteur mini training simulator
-([examples/mini_training_sim](https://github.com/robotraconteur/robotraconteur/tree/master/examples/mini_training_sim)
-in the Robot Raconteur repository), a desktop version of this work cell drawn with Qt Quick 3D, uses the same scene
-(`ur5e_scene.glb`) and work cell layout (`cell.json`). They ship as the PyPI package
-`robotraconteur-mini-training-sim-assets`, built here so the Robot Raconteur repository holds no binaries:
+The [Robot Raconteur mini training simulator](https://github.com/robotraconteur/robotraconteur-mini-training-sim),
+a desktop version of this work cell drawn with Qt Quick 3D, uses the same scene (`ur5e_scene.glb`) and work cell
+layout (`cell.json`). They ship as the PyPI package `robotraconteur-mini-training-sim-assets`, built here so the
+simulator repository holds no binaries:
 
 ```sh
 scripts/build_assets_wheel.sh   # wheel and sdist (builds the scene first if needed)  -> build/assets_wheel/dist

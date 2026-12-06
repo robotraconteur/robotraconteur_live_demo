@@ -1,5 +1,6 @@
-"""Compiled web assets for the Robot Raconteur mini training simulator (examples/mini_training_sim in the Robot
-Raconteur repository): the three.js work cell panel, the UR5e cell scene (glTF) and the work cell description.
+"""Compiled web assets for the Robot Raconteur mini training simulator
+(https://github.com/robotraconteur/robotraconteur-mini-training-sim): the three.js work cell panel, the UR5e cell
+scene (glTF) and the work cell description.
 
     from robotraconteur_mini_training_sim_assets import web_dir, cell
     web_dir()   # folder with index.html, the panel scripts and ur5e_scene.glb

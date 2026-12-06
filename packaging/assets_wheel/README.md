@@ -1,7 +1,7 @@
 # robotraconteur-mini-training-sim-assets
 
-Compiled web assets for the Robot Raconteur mini training simulator
-([examples/mini_training_sim](https://github.com/robotraconteur/robotraconteur/tree/master/examples/mini_training_sim)):
+Compiled web assets for the
+[Robot Raconteur mini training simulator](https://github.com/robotraconteur/robotraconteur-mini-training-sim):
 
 * the three.js work cell panel (`index.html`, `ur5e_panel.js`, `tesseract_viewer.js`, `transport.js`, `ur5e.css`),
   shared with the UR5e page of the [Robot Raconteur live demo](https://github.com/robotraconteur/robotraconteur_live_demo)
