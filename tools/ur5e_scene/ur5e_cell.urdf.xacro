@@ -45,7 +45,7 @@
     <child link="table"/>
   </joint>
 
-  <!-- Overhead camera on a post. camera_optical: z forward (down), x right, y down in the image -->
+  <!-- Overhead camera on a post at the back of the table (+y, away from the default view). camera_optical: z forward (down), x right, y down in the image -->
   <link name="camera_post">
     <visual>
       <origin xyz="0 0 0.65" rpy="0 0 0"/>
@@ -53,7 +53,7 @@
       <material name="steel"/>
     </visual>
     <visual>
-      <origin xyz="0 0.3 1.28" rpy="0 0 0"/>
+      <origin xyz="0 -0.3 1.28" rpy="0 0 0"/>
       <geometry><box size="0.04 0.64 0.04"/></geometry>
       <material name="steel"/>
     </visual>
@@ -61,7 +61,7 @@
   <joint name="table_camera_post" type="fixed">
     <parent link="table"/>
     <child link="camera_post"/>
-    <origin xyz="CAMERA_X -0.55 0" rpy="0 0 0"/>
+    <origin xyz="CAMERA_X 0.55 0" rpy="0 0 0"/>
   </joint>
   <link name="camera">
     <visual>

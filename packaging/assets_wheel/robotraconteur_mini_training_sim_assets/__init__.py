@@ -10,7 +10,7 @@ scene (glTF) and the work cell description.
 import json
 from importlib import resources
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 
 def web_dir():
