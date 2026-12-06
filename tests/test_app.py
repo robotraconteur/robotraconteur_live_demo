@@ -89,6 +89,15 @@ def main():
             page.screenshot(path="/work/build/test_menu.png")
             cards.nth(0).click()
             page.wait_for_url("**/sandbox/index.html")
+        # The "About this demo" dialog explains the emulation delays; "Don't show this again" is remembered
+        intro = page.locator("#intro")
+        expect(intro).to_be_visible(timeout=60000)
+        expect(intro).to_contain_text("does not represent the real-world performance of Robot Raconteur")
+        page.check("#intro-hide")
+        page.click("#intro-ok")
+        expect(intro).to_be_hidden()
+        # Saved by the dialog's "close" event, which the browser fires a moment after the dialog hides
+        page.wait_for_function("() => localStorage.getItem('rrdemo:intro-hidden') === '1'", timeout=10000)
         page.wait_for_function("() => document.getElementById('status').dataset.state === 'ready'",
                                timeout=BOOT_TIMEOUT_MS)
         print(f"sandbox ready in {time.time() - t0:.1f} s ({page.locator('#status').inner_text()})")

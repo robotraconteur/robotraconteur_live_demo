@@ -1,6 +1,8 @@
-// Robot Raconteur live demo page: a Python editor, output, terminal and a robot panel (Reynard or the UR5e cell), all
-// talking to the v86 sandbox (rrsandbox/bridge.js). "Run" executes the whole file in the sandbox's Python process,
-// starting from an empty namespace each time.
+// Robot Raconteur live demo page: a code editor, output, terminal and a robot panel (Reynard or the UR5e cell), all
+// talking to the v86 sandbox (rrsandbox/bridge.js). "Run" executes the whole file: Python in the sandbox's Python
+// process, starting from an empty namespace each time; other languages (Octave, Lua, TypeScript, Racket, ...) as a new
+// process of their interpreter (guest/rr_lang_runner.py). Each example in the examples list has a "lang" (default
+// "python"); the language menu shows the examples of one language.
 //
 // The page is configured with data attributes on <body> (defaults are the Reynard page, index.html):
 //   data-examples   examples list (JSON), files are relative to it      (examples/examples.json)
@@ -11,11 +13,13 @@
 import { monaco, Terminal, FitAddon } from "../vendor/app/vendor.js";
 import { RRSandbox, startReynardBroadcastRelay, startUr5eBroadcastRelay } from "../rrsandbox/bridge.js";
 import { AnsiRenderer } from "./ansi.js";
+import { registerOctave } from "./octave_lang.js";
 
 const $ = (id) => document.getElementById(id);
 const ui = {
-    file: $("file"), run: $("run"), stop: $("stop"), restart: $("restart"), revert: $("revert"),
+    lang: $("lang"), file: $("file"), run: $("run"), stop: $("stop"), restart: $("restart"), revert: $("revert"),
     download: $("download"), status: $("status"), output: $("output"), clear: $("clear"), jupyter: $("jupyter"),
+    stdinBar: $("stdin-bar"), stdin: $("stdin"),
 };
 const params = new URLSearchParams(location.search);
 const pageConfig = {
@@ -26,7 +30,43 @@ const pageConfig = {
 };
 const STORAGE_PREFIX = pageConfig.storage + ":file:";
 const STORAGE_CURRENT = pageConfig.storage + ":current";
+const STORAGE_LANG = pageConfig.storage + ":lang";
+const STORAGE_INTRO_HIDDEN = "rrdemo:intro-hidden";  // shared by the demo pages
+
+// "About this demo" dialog: the delays come from the emulation, not from Robot Raconteur. Shown on every load until
+// "Don't show this again" is checked.
+(function showIntro() {
+    const dialog = document.getElementById("intro");
+    if (!dialog || localStorage.getItem(STORAGE_INTRO_HIDDEN) === "1") return;
+    dialog.addEventListener("close", () => {
+        if (document.getElementById("intro-hide").checked) localStorage.setItem(STORAGE_INTRO_HIDDEN, "1");
+    });
+    dialog.showModal();
+})();
 const PLOTLY_MIME = "application/vnd.plotly.v1+json";
+
+// Languages, in menu order. monaco: editor language id; mime: download type; stop: Stop button tooltip.
+const LANGS = {
+    python: { name: "Python", monaco: "python", mime: "text/x-python",
+        stop: "Stop the running program (raises KeyboardInterrupt)" },
+    octave: { name: "Octave", monaco: "octave", mime: "text/x-octave", stop: "Stop the running program" },
+    lua: { name: "Lua", monaco: "lua", mime: "text/x-lua", stop: "Stop the running program" },
+    typescript: { name: "TypeScript", monaco: "typescript", mime: "text/typescript", stop: "Stop the running program" },
+    racket: { name: "Racket", monaco: "scheme", mime: "text/x-racket", stop: "Stop the running program" },
+};
+registerOctave(monaco);
+
+// TypeScript: syntax highlighting only. The TypeScript language service worker is not bundled, so turn off the
+// features that would start it (diagnostics, hovers, completion, ...).
+for (const defaults of [monaco.typescript?.typescriptDefaults, monaco.languages.typescript?.typescriptDefaults]) {
+    if (!defaults) continue;
+    try {
+        defaults.setModeConfiguration({});
+        defaults.setDiagnosticsOptions({ noSemanticValidation: true, noSyntaxValidation: true });
+    } catch (e) {
+        console.warn("rrdemo: could not configure TypeScript mode", e);
+    }
+}
 
 // Runs once per Python process: track Robot Raconteur clients and subscriptions so the next run can close them
 const PRELUDE = String.raw`
@@ -126,14 +166,15 @@ let current = null;
 
 async function loadExamples() {
     const listUrl = new URL(pageConfig.examples, document.baseURI);
-    examples = await (await fetch(listUrl)).json();
+    examples = (await (await fetch(listUrl)).json()).map((ex) => ({ ...ex, lang: ex.lang || "python" }))
+        .filter((ex) => LANGS[ex.lang]);
     await Promise.all(examples.map(async (ex) => {
         const r = await fetch(new URL(ex.file, listUrl));
         originals.set(ex.file, await r.text());
     }));
     for (const ex of examples) {
         const saved = localStorage.getItem(STORAGE_PREFIX + ex.file);
-        const model = monaco.editor.createModel(saved ?? originals.get(ex.file), "python",
+        const model = monaco.editor.createModel(saved ?? originals.get(ex.file), LANGS[ex.lang].monaco,
             monaco.Uri.parse("file:///root/work/" + ex.file));
         let timer = null;
         model.onDidChangeContent(() => {
@@ -142,11 +183,39 @@ async function loadExamples() {
             updateEdited(ex.file);
         });
         models.set(ex.file, model);
+    }
+    // Language menu: only languages that have examples on this page
+    for (const [lang, l] of Object.entries(LANGS)) {
+        if (!examples.some((ex) => ex.lang === lang)) continue;
+        const opt = document.createElement("option");
+        opt.value = lang;
+        opt.textContent = l.name;
+        ui.lang.appendChild(opt);
+    }
+    ui.lang.closest("label").hidden = ui.lang.options.length < 2;
+}
+
+function langOf(file) {
+    return examples.find((e) => e.file === file).lang;
+}
+
+// Fill the example menu with the examples of one language
+function showExamples(lang) {
+    ui.lang.value = lang;
+    ui.file.textContent = "";
+    for (const ex of examples.filter((e) => e.lang === lang)) {
         const opt = document.createElement("option");
         opt.value = ex.file;
         ui.file.appendChild(opt);
         updateEdited(ex.file);
     }
+}
+
+function selectLanguage(lang) {
+    if (!examples.some((e) => e.lang === lang)) lang = examples[0].lang;
+    const last = localStorage.getItem(STORAGE_CURRENT + ":" + lang);
+    const first = examples.find((e) => e.lang === lang).file;
+    openFile(last && models.has(last) && langOf(last) === lang ? last : first);
 }
 
 function isEdited(file) {
@@ -172,10 +241,17 @@ function saveFile(file) {
 
 function openFile(file) {
     if (!models.has(file)) file = examples[0].file;
+    const lang = langOf(file);
+    if (ui.lang.value !== lang || ui.file.options.length === 0 || langOf(ui.file.options[0].value) !== lang) {
+        showExamples(lang);
+    }
     current = file;
     ui.file.value = file;
     editor.setModel(models.get(file));
     localStorage.setItem(STORAGE_CURRENT, file);
+    localStorage.setItem(STORAGE_CURRENT + ":" + lang, file);
+    localStorage.setItem(STORAGE_LANG, lang);
+    ui.stop.title = LANGS[lang].stop;
     updateEdited(file);
     editor.focus();
 }
@@ -347,7 +423,7 @@ function handleMessage(msg) {
             break;
         case "error":
             if (msg.ename === "KeyboardInterrupt") {
-                info("■ Stopped (KeyboardInterrupt)", "warn");
+                info(msg.id && msg.id.startsWith("l") ? "■ Stopped." : "■ Stopped (KeyboardInterrupt)", "warn");
             } else {
                 const pre = document.createElement("pre");
                 pre.className = "error";
@@ -401,15 +477,40 @@ function dropInput() {
         inputRow.remove();
         inputRow = null;
     }
+    ui.stdinBar.hidden = true;
 }
+
+// Other languages: programs cannot tell the page that they wait for input, so a line for the program's standard
+// input is shown while it runs. Enter sends the line (with a newline); Ctrl+D closes the input.
+function showStdinBar() {
+    ui.stdin.value = "";
+    ui.stdinBar.hidden = false;
+}
+
+ui.stdin.addEventListener("keydown", (e) => {
+    if (!running || !langClient) return;
+    if (e.key === "Enter") {
+        e.preventDefault();
+        const value = ui.stdin.value;
+        ui.stdin.value = "";
+        appendStream(value + "\n", "stdin-echo");
+        langClient.stdin(value + "\n");
+    } else if (e.key === "d" && e.ctrlKey) {
+        e.preventDefault();
+        langClient.stdin("", true);
+    }
+});
 
 // ---------------------------------------------------------------------------------------------------------------
 // Sandbox, kernel and running code
 
 let sandbox = null;
 let kernel = null;
+let langClient = null;
+let langPromise = null;
 let relay = null;
 let running = false;
+let stopRequested = false;
 let runGen = 0;
 let starting = true;
 const restartListeners = new Set();
@@ -445,9 +546,35 @@ async function reconnectKernel() {
     updateButtons();
 }
 
+// The language runner: connected in the background after start-up, awaited by the first non-Python run
+function connectLang() {
+    const sb = sandbox;
+    const p = sb.lang().then((c) => {
+        if (sandbox !== sb) {
+            c.conn.close();
+            return null;
+        }
+        langClient = c;
+        c.onClose = () => {
+            if (langClient !== c) return;
+            langClient = null;
+            langPromise = null;
+        };
+        return c;
+    });
+    p.catch((e) => {
+        console.warn("rrdemo: language runner not available", e);
+        if (langPromise === p) langPromise = null;
+    });
+    langPromise = p;
+    return p;
+}
+
 async function startSandbox(restart = false) {
     starting = true;
     kernel = null;
+    langClient = null;
+    langPromise = null;
     updateButtons();
     const t0 = performance.now();
     if (sandbox) {
@@ -474,6 +601,7 @@ async function startSandbox(restart = false) {
         await sandbox.start();
         await connectKernel();
         window.kernel = kernel;
+        connectLang().catch(() => {});
         const startRelay = pageConfig.relay === "ur5e" ? startUr5eBroadcastRelay : startReynardBroadcastRelay;
         startRelay(sandbox).then((bc) => { relay = bc; })
             .catch((e) => console.error("rrdemo: robot panel relay failed", e));
@@ -499,9 +627,11 @@ function b64encode(text) {
 async function run() {
     if (running || starting || !kernel) return;
     const file = current;
+    const lang = langOf(file);
     const code = editor.getValue();
     saveFile(file);
     running = true;
+    stopRequested = false;
     const gen = ++runGen;
     updateButtons();
     selectTab("output");
@@ -512,11 +642,27 @@ async function run() {
     const t0 = performance.now();
     let status = "error";
     try {
-        // A copy in the work directory, so the terminal sees the same program (python3 <file>)
-        kernel.putFile(file, b64encode(code), Date.now() / 1000).catch(() => {});
-        await kernel.execute(RESET, () => {}, true);
-        const reply = await kernel.execute(code, handleMessage, false, true);
-        status = reply.status;
+        if (lang === "python") {
+            // A copy in the work directory, so the terminal sees the same program (python3 <file>)
+            kernel.putFile(file, b64encode(code), Date.now() / 1000).catch(() => {});
+            await kernel.execute(RESET, () => {}, true);
+            const reply = await kernel.execute(code, handleMessage, false, true);
+            status = reply.status;
+        } else {
+            // The file goes to the work directory and the language runner starts its interpreter on it
+            await kernel.putFile(file, b64encode(code), Date.now() / 1000);
+            const lc = langClient || await (langPromise || connectLang());
+            if (gen !== runGen) return;
+            if (!lc) throw new Error("The language runner is not available");
+            const info_ = lc.languages[lang];
+            if (info_ && !info_.installed) throw new Error(`${LANGS[lang].name} is not installed in this sandbox`);
+            if (lc.states[lang] === "starting") info(`Waiting for ${LANGS[lang].name} to start...`);
+            showStdinBar();
+            const replyPromise = lc.run(lang, file, handleMessage);
+            if (stopRequested) lc.interrupt();  // Stop was clicked while the file was being copied
+            const reply = await replyPromise;
+            status = reply.status;
+        }
     } catch (e) {
         info(String(e.message || e), "err");
     }
@@ -535,7 +681,13 @@ async function run() {
 }
 
 function stop() {
-    if (kernel && running) kernel.interrupt();
+    if (!running) return;
+    stopRequested = true;
+    if (langOf(current) !== "python" || !kernel) {
+        if (langClient) langClient.interrupt();
+    } else {
+        kernel.interrupt();
+    }
 }
 
 async function restart() {
@@ -651,6 +803,7 @@ ui.stop.addEventListener("click", () => stop());
 ui.restart.addEventListener("click", () => restart());
 ui.clear.addEventListener("click", () => clearOutput());
 ui.file.addEventListener("change", () => openFile(ui.file.value));
+ui.lang.addEventListener("change", () => selectLanguage(ui.lang.value));
 ui.revert.addEventListener("click", () => {
     if (!isEdited(current)) return;
     if (!confirm(`Discard your changes to ${current}?`)) return;
@@ -659,7 +812,7 @@ ui.revert.addEventListener("click", () => {
 });
 ui.download.addEventListener("click", () => {
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([editor.getValue()], { type: "text/x-python" }));
+    a.href = URL.createObjectURL(new Blob([editor.getValue()], { type: LANGS[langOf(current)].mime }));
     a.download = current;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -679,10 +832,11 @@ fetch(ui.jupyter.href, { method: "HEAD" }).then((r) => {
 }).catch(() => {});
 
 // For tests and debugging
-window.app = { editor, monaco, run, stop, restart, openFile, selectTab, get kernel() { return kernel; },
-    get running() { return running; } };
+window.app = { editor, monaco, run, stop, restart, openFile, selectLanguage, selectTab, get kernel() { return kernel; },
+    get langClient() { return langClient; }, get running() { return running; } };
 
 await loadExamples();
-openFile(params.get("file") || localStorage.getItem(STORAGE_CURRENT) || examples[0].file);
+if (params.get("lang") && !params.get("file")) selectLanguage(params.get("lang"));
+else openFile(params.get("file") || localStorage.getItem(STORAGE_CURRENT) || examples[0].file);
 updateButtons();
 startSandbox(false);

@@ -96,6 +96,7 @@ def main():
             opts["headless"] = False  # run under xvfb-run (scripts/run_tests.sh with HEADED=1)
         browser = getattr(p, browser_name).launch(**opts)
         page = browser.new_page(viewport={"width": 1700, "height": 1000})
+        page.add_init_script("localStorage.setItem('rrdemo:intro-hidden', '1')")  # skip the "About this demo" dialog
         page.on("console", lambda m: print(f"[console] {m.text}") if m.type == "error" or "rrdemo" in m.text else None)
         page.on("pageerror", lambda e: print(f"[pageerror] {e}"))
         t0 = time.time()
@@ -126,13 +127,20 @@ def main():
 
         if wants("trajectory"):
             open_file(page, "ur5e_trajectory.py")
+            # The panel follows the motion: record the largest base joint angle in the robot states it receives while
+            # the program runs. (The drawn angle, ur5ePanel.q, only changes when a frame is rendered, which can be a
+            # few times a second with software WebGL, and the base passes 0.3 rad only briefly.)
+            frame.evaluate("""() => { window.__maxBase = 0; clearInterval(window.__maxBaseTimer);
+                window.__maxBaseTimer = setInterval(() => { const s = window.ur5ePanel.state;
+                    if (s) window.__maxBase = Math.max(window.__maxBase, Math.abs(s.q[0])); }, 20); }""")
             page.click("#run")
-            # The panel follows the motion
-            frame.wait_for_function("() => Math.abs(window.ur5ePanel.q[0]) > 0.3", timeout=120000)
+            page.wait_for_function("() => window.app.running", timeout=30000)
             page.wait_for_function("() => !window.app.running", timeout=300000)
+            max_base = frame.evaluate("() => { clearInterval(window.__maxBaseTimer); return window.__maxBase; }")
             out = page.locator("#output").inner_text()
-            print(f"trajectory:\n{out[-800:]}")
+            print(f"trajectory (panel base joint reached {max_base:.2f} rad):\n{out[-800:]}")
             assert status_state(page) == "done" and "double speed" in out and "Done in" in out, out
+            assert max_base > 0.3, f"the panel did not follow the trajectory (base joint at most {max_base:.2f} rad)"
 
         if wants("position_command"):
             open_file(page, "ur5e_position_command.py")

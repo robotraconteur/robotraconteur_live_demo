@@ -11,4 +11,4 @@ IMAGE=localhost/rrsandbox-test
 if ! podman image exists "$IMAGE"; then
     podman build -t "$IMAGE" -f "$ROOT/tests/Containerfile" "$ROOT/tests" >/dev/null
 fi
-podman run --rm --init --ipc=host -v "$ROOT":/work -w /work -e PYTHONUNBUFFERED=1 -e PAGE_QUERY="$PAGE_QUERY" -e SUBPATH="$SUBPATH" -e ONLY="$ONLY" -e HEADED="$HEADED" ${SITE_DIR:+-e SITE_DIR="$SITE_DIR"} "$IMAGE" ${HEADED:+xvfb-run -a -s "-screen 0 1920x1080x24"} python3 "$TEST" "$BROWSER" $EXTRA_ARGS
+podman run --rm --init --ipc=host -v "$ROOT":/work -w /work -e PYTHONUNBUFFERED=1 -e PAGE_QUERY="$PAGE_QUERY" -e SUBPATH="$SUBPATH" -e ONLY="$ONLY" -e SKIP="$SKIP" -e HEADED="$HEADED" ${SITE_DIR:+-e SITE_DIR="$SITE_DIR"} "$IMAGE" ${HEADED:+xvfb-run -a -s "-screen 0 1920x1080x24"} python3 "$TEST" "$BROWSER" $EXTRA_ARGS

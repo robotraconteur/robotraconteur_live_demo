@@ -4,5 +4,17 @@
   {"file": "reynard_plot.py", "title": "Plot Reynard's path"},
   {"file": "reynard_input.py", "title": "Interactive commands (input)"},
   {"file": "reynard_find_service.py", "title": "Find services (FindServiceByType)"},
-  {"file": "reynard_subscribe_service.py", "title": "Subscribe to services (SubscribeServiceByType)"}
+  {"file": "reynard_subscribe_service.py", "title": "Subscribe to services (SubscribeServiceByType)"},
+  {"file": "octave/reynard_tutorial.m", "title": "Reynard tutorial", "lang": "octave"},
+  {"file": "octave/reynard_events.m", "title": "Events and callbacks", "lang": "octave"},
+  {"file": "octave/reynard_input.m", "title": "Interactive commands (input)", "lang": "octave"},
+  {"file": "lua/reynard_tutorial.lua", "title": "Reynard tutorial", "lang": "lua"},
+  {"file": "lua/reynard_events.lua", "title": "Events and callbacks", "lang": "lua"},
+  {"file": "lua/reynard_input.lua", "title": "Interactive commands (input)", "lang": "lua"},
+  {"file": "typescript/reynard_tutorial.mts", "title": "Reynard tutorial", "lang": "typescript"},
+  {"file": "typescript/reynard_events.mts", "title": "Events and callbacks", "lang": "typescript"},
+  {"file": "typescript/reynard_input.mts", "title": "Interactive commands (input)", "lang": "typescript"},
+  {"file": "racket/reynard_tutorial.rkt", "title": "Reynard tutorial", "lang": "racket"},
+  {"file": "racket/reynard_events.rkt", "title": "Events and callbacks", "lang": "racket"},
+  {"file": "racket/reynard_input.rkt", "title": "Interactive commands (input)", "lang": "racket"}
 ]

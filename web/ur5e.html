@@ -11,6 +11,10 @@
 <body data-examples="examples/ur5e/examples.json" data-relay="ur5e" data-state-file="rrsandbox-ur5e-state.bin.zst" data-storage="rrdemo-ur5e:v1">
 <header id="toolbar">
     <div class="brand"><img src="reynard/rricon.png" alt=""> Robot Raconteur Live Demo: UR5e</div>
+    <label class="lang-picker" title="Programming language" hidden>
+        <span class="sr-only">Language</span>
+        <select id="lang"></select>
+    </label>
     <label class="file-picker" title="Example programs">
         <span class="sr-only">Example</span>
         <select id="file"></select>
@@ -27,6 +31,31 @@
     <a id="home" class="page-link" href="../index.html" title="Choose a robot and an interface" hidden>All demos</a>
     <a id="jupyter" href="../lab/index.html?path=ur5e_robot.ipynb" target="_blank" rel="noopener" hidden>Open in JupyterLab</a>
 </header>
+<dialog id="intro" aria-labelledby="intro-title">
+    <form method="dialog">
+        <h2 id="intro-title">About this demo</h2>
+        <p>Welcome to the Robot Raconteur Live Demo! This live demo lets you try out some of the features of Robot
+        Raconteur without installing any software. It runs a complete Alpine Linux system inside your browser,
+        emulated in software by <a href="https://github.com/copy/v86" target="_blank" rel="noopener">v86</a>!
+        This demo provides examples for Python, Octave (MATLAB-compatible), Lua, TypeScript and Racket, but Robot
+        Raconteur supports many more languages. See the
+        <a href="https://github.com/robotraconteur/robotraconteur-directory" target="_blank" rel="noopener">Directory</a>
+        for a full list. The demo provides a scene for Reynard the Robot and a UR5e robot.</p>
+        <p><strong>This demo uses software emulation for the Linux computer. The examples run 10x-100x slower than on a
+        real computer.</strong> Scripts will start up and run quite slowly, so be patient! You can run these examples
+        at full speed on your own computer by installing
+        <a href="https://github.com/robotraconteur/reynard-the-robot" target="_blank" rel="noopener">Reynard the Robot</a>
+        and the
+        <a href="https://github.com/robotraconteur-contrib/robotraconteur_training_sim" target="_blank" rel="noopener">Training Simulator</a>.
+        The performance in this sandbox does not represent the real-world performance of Robot Raconteur.</p>
+        <p>Have fun, and <a href="https://github.com/robotraconteur/robotraconteur_live_demo/discussions" target="_blank"
+        rel="noopener">let us know what you think!</a></p>
+        <div class="intro-buttons">
+            <label><input type="checkbox" id="intro-hide"> Don't show this again</label>
+            <button id="intro-ok" value="ok" autofocus>Got it</button>
+        </div>
+    </form>
+</dialog>
 <div id="notice">
     A simulated UR5e robot, vacuum gripper and overhead camera, using the Robot Raconteur standard robot and camera types.
     Python and the robot drivers run in a Linux virtual machine inside your browser.
@@ -43,6 +72,11 @@
                 <button id="clear" class="small" title="Clear the output">Clear</button>
             </nav>
             <div id="output" class="tab-panel" data-panel="output" tabindex="0"></div>
+            <div id="stdin-bar" hidden>
+                <label for="stdin">Input</label>
+                <input id="stdin" type="text" autocomplete="off" spellcheck="false"
+                       placeholder="Type a line for the running program and press Enter (Ctrl+D ends the input)">
+            </div>
             <div id="terminal" class="tab-panel" data-panel="terminal" hidden></div>
         </div>
     </section>

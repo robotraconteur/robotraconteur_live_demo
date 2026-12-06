@@ -15,6 +15,13 @@ mkdir -p "$CTX" "$OUT"
 cp -r "$ROOT/build/wheels" "$CTX/wheels"
 cp -r "$ROOT/build/openblas" "$CTX/openblas"
 cp -r "$ROOT/guest" "$CTX/guest"
+# Other example languages (scripts/build_octave.sh, scripts/build_lang_modules.sh); parts that were not built are
+# left out of the image
+mkdir -p "$CTX/lang/octave" "$CTX/lang/lang_modules"
+[ -f "$ROOT/build/octave/octave.tar.gz" ] && cp "$ROOT/build/octave/octave.tar.gz" "$CTX/lang/octave/"
+[ -d "$ROOT/build/lang_modules" ] && cp -r "$ROOT/build/lang_modules/." "$CTX/lang/lang_modules/"
+cp "$ROOT/image/install_lang_runtimes.sh" "$ROOT/image/node_prestart.mjs" "$CTX/lang/"
+cp "$ROOT/image/pack_lang_images.sh" "$CTX/"
 
 podman build --platform linux/386 --jobs 1 -t "$IMAGE_NAME" -f "$ROOT/image/Containerfile" "$CTX"
 

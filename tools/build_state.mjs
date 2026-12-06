@@ -10,7 +10,7 @@
 
 import path from "node:path";
 import fs from "node:fs";
-import { JsonLineConnection, KernelClient } from "../web/rrsandbox/bridge.js";
+import { JsonLineConnection, KernelClient, LangClient } from "../web/rrsandbox/bridge.js";
 
 const WEB = path.resolve(process.argv[2] || "build/web");
 const MEMORY_MB = parseInt(process.argv[3] || "512");
@@ -178,6 +178,76 @@ await run("import matplotlib.pyplot as plt\nplt.plot([0, 1], [0, 1])\nplt.title(
 // First plotly figure (figure validation; the browser draws it)
 await run("import plotly.graph_objects as go\nfig = go.Figure(go.Scatter(x=[0, 1], y=[0, 1]))\nfig.show()");
 await run("import time\nt = time.perf_counter()\ntry:\n    1/0\nexcept Exception:\n    pass\nprint('ok')");
+
+// Other languages (guest/rr_lang_runner.py): run a small client in each installed language twice (connect to the
+// page's service and read a property), and wait for the pre-started processes, so the snapshot holds them ready.
+const [WARMUP_URL, WARMUP_PROP] = PROFILE === "ur5e"
+    ? ["rr+tcp://localhost:52511?service=robot", "speed_ratio"]
+    : ["rr+tcp://localhost:29200?service=reynard", "robot_position"];
+const LANG_WARMUP = {
+    octave: ["m", `c = RobotRaconteur.ConnectService('${WARMUP_URL}');\n` +
+        `disp(c.${WARMUP_PROP}');\nRobotRaconteur.DisconnectService(c);\n`],
+    lua: ["lua", "local rr = require('robotraconteur')\n" +
+        `local c = rr.connectService('${WARMUP_URL}')\n` +
+        `print(c:getProperty('${WARMUP_PROP}'))\nc:close()\n`],
+    typescript: ["mts", "import { RobotRaconteurNode } from 'robotraconteur';\n" +
+        "import { TcpTransport } from 'robotraconteur-node';\n" +
+        "const node = new RobotRaconteurNode();\nnode.registerTransport(new TcpTransport(node));\n" +
+        `const c = await node.connectService('${WARMUP_URL}');\n` +
+        `console.log(await c.getProperty('${WARMUP_PROP}'));\nawait node.shutdown();\n`],
+    racket: ["rkt", "#lang racket/base\n(require robotraconteur)\n" +
+        `(define c (rr-connect "${WARMUP_URL}"))\n` +
+        `(displayln (rr-get c "${WARMUP_PROP}"))\n(rr-close c)\n`],
+};
+{
+    await waitPort(9102, 30 * 60 * 1000);
+    const lang = await LangClient.connect(emulator.network_adapter);
+    log(`language runner: ${JSON.stringify(lang.languages)}`);
+    for (const [name, [ext, code]] of Object.entries(LANG_WARMUP)) {
+        if (!lang.languages[name] || !lang.languages[name].installed) {
+            log(`${name}: not installed, skipped`);
+            continue;
+        }
+        const file = `.warmup/warmup.${ext}`;
+        await kernel.putFile(file, Buffer.from(code).toString("base64"));
+        for (const pass of [1, 2]) {
+            const t = Date.now();
+            let out = "";
+            const reply = await lang.run(name, file, (m) => {
+                if (m.type === "stream") out += m.text;
+                if (m.type === "error") out += (m.traceback || []).join("\n");
+            });
+            log(`${name} warm-up run ${pass} (${((Date.now() - t) / 1000).toFixed(1)}s, ${reply.status}):\n${out}`);
+            if (reply.status !== "ok") throw new Error(`${name} warm-up failed`);
+        }
+        if (lang.languages[name].prestart) {
+            const t = Date.now();
+            const state = await lang.waitReady(name, 1800);
+            log(`${name} pre-started process: ${state} (${((Date.now() - t) / 1000).toFixed(1)}s)`);
+            if (state !== "ready") throw new Error(`${name} pre-start failed`);
+        }
+    }
+    lang.conn.close();
+    await run("import shutil\nshutil.rmtree('/root/work/.warmup', ignore_errors=True)");
+}
+{
+    // Memory use in the snapshot (the pre-started processes take some), for the build log
+    await run(String.raw`
+import os
+mi = dict(l.split(":", 1) for l in open("/proc/meminfo"))
+print("MemTotal", mi["MemTotal"].strip(), "MemAvailable", mi["MemAvailable"].strip())
+rows = []
+for pid in filter(str.isdigit, os.listdir("/proc")):
+    try:
+        rss = int([l for l in open(f"/proc/{pid}/status") if l.startswith("VmRSS")][0].split()[1])
+        cmd = open(f"/proc/{pid}/cmdline", "rb").read().replace(b"\0", b" ").decode()[:70]
+        rows.append((rss, pid, cmd))
+    except Exception:
+        pass
+for rss, pid, cmd in sorted(rows, reverse=True)[:10]:
+    print(f"{rss // 1024:5d} MB  {pid:>5}  {cmd}")
+`);
+}
 kernel.close();
 if (ur5eRelay) {
     // Start the page from a clean cell: robot at home, blocks in place
@@ -207,6 +277,24 @@ if (ur5eRelay) {
 await new Promise((r) => setTimeout(r, 5000));
 emulator.serial0_send("sync\n");
 await new Promise((r) => setTimeout(r, 3000));
+
+// Free memory still holds what the warm-ups (and, on the UR5e profile, the stopped language runner) left there, which
+// compresses badly. Overwrite most of it with zeros: a short-lived process touches every page of a large mapping (the
+// kernel hands out zeroed pages) and exits.
+{
+    const zeroScript = "import mmap\n" +
+        "free = int([l for l in open('/proc/meminfo') if l.startswith('MemFree')][0].split()[1]) * 1024\n" +
+        "n = max(0, free - 24 * 1048576)\n" +
+        "m = mmap.mmap(-1, n)\n" +
+        "for i in range(0, n, 4096): m[i] = 0\n" +
+        "print('zeroed', n >> 20, 'MiB')\n";
+    const before = serial.length;
+    emulator.serial0_send(`python3 -c "exec(bytes.fromhex('${Buffer.from(zeroScript).toString("hex")}').decode())"\n`);
+    const t = Date.now();
+    while (!serial.slice(before).includes("zeroed") && Date.now() - t < 300000) await new Promise((r) => setTimeout(r, 500));
+    log(`free memory: ${(serial.slice(before).match(/zeroed \d+ MiB/) || ["not zeroed"])[0]} (${((Date.now() - t) / 1000).toFixed(1)}s)`);
+    await new Promise((r) => setTimeout(r, 2000));
+}
 
 const s = await emulator.save_state();
 fs.writeFileSync(OUTPUT_FILE, new Uint8Array(s));

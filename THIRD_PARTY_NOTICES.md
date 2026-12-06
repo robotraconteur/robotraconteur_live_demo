@@ -24,7 +24,8 @@ the following third-party software under its own license.
 ## In the virtual machine image
 
 The virtual machine is built from [Alpine Linux](https://alpinelinux.org/) 3.24 (i386) packages, including the
-Linux kernel (GPL-2.0), BusyBox (GPL-2.0), musl (MIT), bash (GPL-3.0), nano (GPL-3.0), Python and its libraries.
+Linux kernel (GPL-2.0), BusyBox (GPL-2.0), musl (MIT), bash (GPL-3.0), nano (GPL-3.0), Python and its libraries,
+Lua 5.4 (MIT), Node.js (MIT) and Racket (MIT / Apache-2.0).
 The exact package list is in [image/Containerfile](image/Containerfile). The source code of every Alpine package,
 including the GPL components, is available from the Alpine Linux package repository at
 https://gitlab.alpinelinux.org/alpine/aports (branch `3.24-stable`) and https://dl-cdn.alpinelinux.org/alpine/v3.24/.
@@ -40,3 +41,8 @@ The image also contains:
 | [robotraconteur-abstract-robot](https://pypi.org/project/robotraconteur-abstract-robot/) 0.2.4 (UR5e driver base class) | Apache-2.0 | https://github.com/robotraconteur/robotraconteur_abstract_robot_python |
 | [RobotRaconteurCompanion](https://pypi.org/project/RobotRaconteurCompanion/) 0.4.1 (standard types and utilities) | Apache-2.0 | https://github.com/robotraconteur/robotraconteur_companion_python |
 | [general-robotics-toolbox](https://pypi.org/project/general-robotics-toolbox/) 0.7.3 | BSD-3-Clause | https://github.com/rpiRobotics/rpi_general_robotics_toolbox_py |
+| [GNU Octave](https://octave.org/) 11.3.0, built from the unmodified source release by `scripts/build_octave.sh` (`image/build_octave_i386.sh` lists the configure options) | GPL-3.0-or-later | https://ftpmirror.gnu.org/octave/octave-11.3.0.tar.xz |
+| [robotraconteur_octave](https://github.com/johnwason/robotraconteur_octave) (`RobotRaconteurOct.oct` and its `.m` files), built by `scripts/build_lang_modules.sh` with a static Robot Raconteur core | Apache-2.0 | https://github.com/johnwason/robotraconteur_octave |
+| [robotraconteur_lua](https://github.com/johnwason/robotraconteur_lua) (`robotraconteur.so`), built by `scripts/build_lang_modules.sh` with a static Robot Raconteur core and [lua-compat-5.3](https://github.com/lunarmodules/lua-compat-5.3) (MIT); `image/patches/` has the one change | Apache-2.0 | https://github.com/johnwason/robotraconteur_lua |
+| npm [robotraconteur](https://www.npmjs.com/package/robotraconteur) 0.1.2 and [robotraconteur-node](https://www.npmjs.com/package/robotraconteur-node) 0.1.2, with its dependency `ws` (MIT) | Apache-2.0 | https://github.com/robotraconteur/robotraconteur_typescript, https://github.com/robotraconteur/robotraconteur_typescript_node |
+| [robotraconteur_racket](https://github.com/johnwason/robotraconteur_racket) (the `robotraconteur` collection) | Apache-2.0 | https://github.com/johnwason/robotraconteur_racket |

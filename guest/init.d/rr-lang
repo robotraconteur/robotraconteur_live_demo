@@ -1,0 +1,15 @@
+#!/sbin/openrc-run
+description="Runs example programs in other languages: Octave, Lua, TypeScript, Racket (guest port 9102)"
+command="/usr/bin/python3"
+command_args="/opt/rrsandbox/rr_lang_runner.py"
+supervisor=supervise-daemon
+respawn_delay=1
+respawn_max=0
+directory="/root/work"
+output_log="/var/log/rr-lang.log"
+error_log="/var/log/rr-lang.log"
+export HOME=/root
+depend() {
+    need networking rr-langfs
+    after reynard-sandbox rr-kernel
+}

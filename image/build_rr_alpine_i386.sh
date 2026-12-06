@@ -23,7 +23,7 @@ cmake -G Ninja \
     -DPYTHON3_EXECUTABLE=/usr/bin/python3 \
     /src/robotraconteur
 
-cmake --build . -- -j2
+cmake --build . -- -j"${JOBS:-10}"
 
 find . -name "*.whl" -newer CMakeCache.txt -exec cp {} /out/ \;
 ls -la /out

@@ -2,6 +2,8 @@
 // processes inside it over the v86 virtual network (JS-side TCP stack of the "fetch" network adapter).
 //
 //   guest port 9100  : rr_kernel_runner.py (newline-delimited JSON, see guest/rr_kernel_runner.py)
+//   guest port 9101  : rr_terminal_server.py (shells on pseudo terminals)
+//   guest port 9102  : rr_lang_runner.py (programs in other languages: Octave, Lua, TypeScript, Racket, ...)
 //   guest port 29210 : reynard_sandbox.py GUI relay (newline-delimited JSON events)
 //   guest port 29220 : ur5e_sandbox.py relay (UR5e page: robot state, blocks, camera frame requests)
 //
@@ -11,6 +13,106 @@ export const KERNEL_PORT = 9100;
 export const REYNARD_RELAY_PORT = 29210;
 export const TERMINAL_PORT = 9101;
 export const UR5E_RELAY_PORT = 29220;
+export const LANG_PORT = 9102;
+
+/**
+ * Client for guest/rr_lang_runner.py: runs a file from the guest work directory in another language. Its messages
+ * (stream, error, execute_reply) have the same shape as the Python kernel's.
+ */
+export class LangClient {
+    constructor(conn) {
+        this.conn = conn;
+        this.nextId = 1;
+        this.pending = new Map();
+        this.hello = null;
+        this.states = {};
+        this.onLangState = null;
+        this.helloPromise = new Promise((resolve) => { this._resolveHello = resolve; });
+        conn.onMessage((msg) => this._dispatch(msg));
+        conn.onClose(() => {
+            for (const p of this.pending.values()) p.reject(new Error("The language runner in the sandbox stopped"));
+            this.pending.clear();
+            if (this.onClose) this.onClose();
+        });
+    }
+
+    get closed() {
+        return this.conn.closed;
+    }
+
+    static async connect(adapter, port = LANG_PORT) {
+        const conn = await JsonLineConnection.open(adapter, port);
+        const client = new LangClient(conn);
+        await client.helloPromise;
+        return client;
+    }
+
+    /** {lang: {display, installed, prestart, state?}} as reported by the guest */
+    get languages() {
+        return (this.hello && this.hello.languages) || {};
+    }
+
+    _dispatch(msg) {
+        if (msg.type === "hello") {
+            this.hello = msg;
+            for (const [lang, info] of Object.entries(msg.languages || {})) {
+                if (info.state) this.states[lang] = info.state;
+            }
+            this._resolveHello(msg);
+            return;
+        }
+        if (msg.type === "lang_state") {
+            this.states[msg.lang] = msg.state;
+            if (this.onLangState) this.onLangState(msg.lang, msg.state);
+            return;
+        }
+        const p = this.pending.get(msg.id);
+        if (!p) return;
+        if (p.onMessage) p.onMessage(msg);
+        if (msg.type === "execute_reply" || msg.type === "pong" || msg.type === "ready_reply") {
+            this.pending.delete(msg.id);
+            p.resolve(msg);
+        }
+    }
+
+    _request(msg, onMessage) {
+        const id = `l${this.nextId++}`;
+        msg.id = id;
+        return new Promise((resolve, reject) => {
+            this.pending.set(id, { resolve, reject, onMessage });
+            try {
+                this.conn.send(msg);
+            } catch (e) {
+                this.pending.delete(id);
+                reject(e);
+            }
+        });
+    }
+
+    /** Run a file (relative to /root/work) with the language's interpreter. Resolves with the execute_reply. */
+    run(lang, path, onMessage) {
+        return this._request({ type: "run", lang, path }, onMessage);
+    }
+
+    /** Text for the running program's standard input (include the "\n") */
+    stdin(data, eof = false) {
+        this.conn.send({ type: "stdin", data: String(data), eof });
+    }
+
+    interrupt() {
+        this.conn.send({ type: "interrupt" });
+    }
+
+    ping() {
+        return this._request({ type: "ping" });
+    }
+
+    /** Wait until a pre-started language process is ready (snapshot build). Resolves with its state. */
+    async waitReady(lang, timeoutS = 600) {
+        const r = await this._request({ type: "wait_ready", lang, timeout: timeoutS });
+        return r.state;
+    }
+}
 
 function defaultBase() {
     return new URL("../", import.meta.url).href;
@@ -419,6 +521,15 @@ export class RRSandbox {
             this._kernel = await KernelClient.connect(this.adapter, KERNEL_PORT);
         }
         return this._kernel;
+    }
+
+    /** Connect to the language runner (guest/rr_lang_runner.py) */
+    async lang(timeoutMs = 300000) {
+        if (!this._lang || this._lang.conn.closed) {
+            await this.waitForPort(LANG_PORT, timeoutMs);
+            this._lang = await LangClient.connect(this.adapter, LANG_PORT);
+        }
+        return this._lang;
     }
 
     /**
